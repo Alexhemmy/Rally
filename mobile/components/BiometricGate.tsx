@@ -1,49 +1,25 @@
-/** BiometricGate
- * App lock with FaceID / fingerprint (biometrics) and automatic fallback
- * to the device passcode. While the app is performing a task (e.g. a
- * media upload or publish), the lock is deferred via beginAppTask()/
- * endAppTask() so it never interrupts an in-flight operation.
+/**
+ * BiometricGate
+ * App lock with Face ID / fingerprint and automatic device-passcode fallback.
+ * Only active when the user has a session.
  */
-import { ReactNode, useEffect, useRef, useState } from 'react';
-import { View, Text, ActivityIndicator, StyleSheet, AppState } from 'react-native';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  ActivityIndicator,
+  StyleSheet,
+  AppState,
+  AppStateStatus,
+  Pressable,
+} from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { useTheme } from '@/components/ThemeProvider';
 import { storage } from '@/lib/storage';
+import { getToken, onSessionChange } from '@/lib/session'; // adjust path if needed
 
 const KEY = 'rally_biometric_lock';
 
-// ── Global busy-task registry ────────────────────────────────────────────────
-// Any long-running operation (uploads, publishing, payments) should wrap
-// itself in runWithAppTask() so the biometric lock does not trigger
-// mid-operation. If the app is backgrounded during a task, the lock check
-// is deferred until the last task finishes.
-let busyCount = 0;
-let pendingCheck = false;
-let gateCheck: (() => void) | null = null;
-
-export function beginAppTask(): void {
-  busyCount += 1;
-}
-
-export function endAppTask(): void {
-  busyCount = Math.max(0, busyCount - 1);
-  if (busyCount === 0 && pendingCheck) {
-    pendingCheck = false;
-    if (gateCheck) gateCheck();
-  }
-}
-
-/** Wrap any async operation so the biometric lock never interrupts it. */
-export async function runWithAppTask<T>(fn: () => Promise<T>): Promise<T> {
-  beginAppTask();
-  try {
-    return await fn();
-  } finally {
-    endAppTask();
-  }
-}
-
-// ── Settings helpers ─────────────────────────────────────────────────────────
 export async function isBiometricLockEnabled(): Promise<boolean> {
   return (await storage.getString(KEY)) === '1';
 }
@@ -56,91 +32,155 @@ export async function setBiometricLockEnabled(on: boolean): Promise<void> {
   }
 }
 
-export async function biometricAvailable(): Promise<{ available: boolean; biometry: boolean }> {
+export async function biometricAvailable(): Promise<{
+  available: boolean;
+  hasHardware: boolean;
+  isEnrolled: boolean;
+}> {
   try {
-    const [hasHardware, enrolled, types] = await Promise.all([
+    const [hasHardware, isEnrolled] = await Promise.all([
       LocalAuthentication.hasHardwareAsync(),
       LocalAuthentication.isEnrolledAsync(),
-      LocalAuthentication.supportedAuthenticationTypesAsync(),
     ]);
-    return { available: hasHardware && enrolled, biometry: types.length > 0 };
+    return {
+      available: hasHardware && isEnrolled,
+      hasHardware,
+      isEnrolled,
+    };
   } catch {
-    return { available: false, biometry: false };
+    return { available: false, hasHardware: false, isEnrolled: false };
   }
 }
 
-// ── Gate component ──────────────────────────────────────────────────────────
 export function BiometricGate({ children }: { children: ReactNode }) {
   const { colors } = useTheme();
-  const [locked, setLocked] = useState(false);
-  const [checking, setChecking] = useState(true);
-  const mounted = useRef(true);
 
-  const maybeLock = async () => {
-    // Never lock while the app is busy with an upload, publish, payment, etc.
-    if (busyCount > 0) {
-      pendingCheck = true;
-      return;
-    }
-    if (!(await isBiometricLockEnabled())) {
-      if (mounted.current) {
-        setLocked(false);
-        setChecking(false);
-      }
-      return;
-    }
-    if (mounted.current) {
-      setLocked(true);
-      setChecking(false);
-    }
+  const [locked, setLocked] = useState(false); // start unlocked until we know
+  const [checking, setChecking] = useState(true);
+  const [authenticating, setAuthenticating] = useState(false);
+  const [hasSession, setHasSession] = useState(!!getToken());
+
+  const mounted = useRef(true);
+  const inFlight = useRef(false);
+  const appState = useRef(AppState.currentState);
+
+  const authenticate = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+
     try {
-      // Falls back to the device passcode automatically when biometrics
-      // are unavailable, fail too many times, or the user taps the fallback.
-      const res = await LocalAuthentication.authenticateAsync({
+      // No session → never lock
+      if (!getToken()) {
+        if (mounted.current) {
+          setLocked(false);
+          setChecking(false);
+          setAuthenticating(false);
+        }
+        return;
+      }
+
+      const enabled = await isBiometricLockEnabled();
+      if (!enabled) {
+        if (mounted.current) {
+          setLocked(false);
+          setChecking(false);
+          setAuthenticating(false);
+        }
+        return;
+      }
+
+      if (mounted.current) {
+        setLocked(true);
+        setChecking(false);
+        setAuthenticating(true);
+      }
+
+      const result = await LocalAuthentication.authenticateAsync({
         promptMessage: 'Unlock Rally',
+        fallbackLabel: 'Use passcode',
         cancelLabel: 'Cancel',
         disableDeviceFallback: false,
       });
+
       if (mounted.current) {
-        setLocked(!res.success);
+        setLocked(!result.success);
+        setAuthenticating(false);
       }
     } catch {
-      if (mounted.current) setLocked(true);
+      if (mounted.current) {
+        setLocked(true);
+        setAuthenticating(false);
+        setChecking(false);
+      }
+    } finally {
+      inFlight.current = false;
     }
-  };
-
-  useEffect(() => {
-    mounted.current = true;
-    gateCheck = maybeLock;
-    maybeLock();
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') maybeLock();
-    });
-    return () => {
-      mounted.current = false;
-      gateCheck = null;
-      sub.remove();
-    };
   }, []);
 
+  // Keep hasSession in sync
+  useEffect(() => {
+    setHasSession(!!getToken());
+    return onSessionChange((has) => {
+      setHasSession(has);
+      if (!has) {
+        // Logged out → force unlock
+        setLocked(false);
+        setChecking(false);
+        setAuthenticating(false);
+      }
+    });
+  }, []);
+
+  // Initial + AppState handling
+  useEffect(() => {
+    mounted.current = true;
+
+    if (hasSession) {
+      authenticate();
+    } else {
+      setLocked(false);
+      setChecking(false);
+    }
+
+    const onChange = (nextState: AppStateStatus) => {
+      const prev = appState.current;
+      appState.current = nextState;
+
+      // Only re-lock on real background → active (ignores pickers, biometric sheet, etc.)
+      if (prev === 'background' && nextState === 'active' && getToken()) {
+        authenticate();
+      }
+    };
+
+    const sub = AppState.addEventListener('change', onChange);
+
+    return () => {
+      mounted.current = false;
+      sub.remove();
+    };
+  }, [authenticate, hasSession]);
+
   return (
-    <View style={{ flex: 1 }}>
+    <View style={styles.root}>
       {children}
+
       {locked && (
         <View style={[styles.overlay, { backgroundColor: colors.bg }]}>
-          <Text style={[styles.title, { color: colors.text }]}>Rally is locked</Text>
-          <Text style={[styles.body, { color: colors.muted }]}>
-            Confirm with FaceID, fingerprint or your device passcode.
+          <Text style={[styles.title, { color: colors.text }]}>
+            Rally is locked
           </Text>
-          {checking ? (
-            <ActivityIndicator color={colors.primary} />
+          <Text style={[styles.body, { color: colors.muted }]}>
+            Confirm with Face ID, fingerprint, or your device passcode.
+          </Text>
+
+          {checking || authenticating ? (
+            <ActivityIndicator color={colors.primary} style={styles.spinner} />
           ) : (
-            <Text
-              style={{ color: colors.primary, fontWeight: '800', marginTop: 24 }}
-              onPress={maybeLock}
-            >
-              Try again
-            </Text>
+            <Pressable onPress={authenticate} hitSlop={12}>
+              <Text style={[styles.retry, { color: colors.primary }]}>
+                Try again
+              </Text>
+            </Pressable>
           )}
         </View>
       )}
@@ -149,11 +189,15 @@ export function BiometricGate({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill, // fixed
     alignItems: 'center',
     justifyContent: 'center',
     padding: 32,
+    zIndex: 999,
   },
   title: {
     fontSize: 22,
@@ -164,5 +208,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 20,
+  },
+  spinner: {
+    marginTop: 28,
+  },
+  retry: {
+    marginTop: 28,
+    fontWeight: '800',
+    fontSize: 16,
   },
 });

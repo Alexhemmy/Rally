@@ -1,235 +1,103 @@
-/** Intro tour - Rally design (screens 02-05)
- * Four swipeable pages: Moments, Gifts, Community, Fair and Safe.
- * Skip jumps straight to Welcome. Last page says Get started.
+/** Welcome - Rally design (mockup 09)
+ * Three tilted category cards, the Rally lockup, headline and three ways in:
+ * Get started (role), I already have an account (log in), Browse without an account (home).
  */
-import { useRef, useState } from 'react';
-import { Text, StyleSheet, View, Pressable, ScrollView, Dimensions, useWindowDimensions } from 'react-native';
+import { Text, View, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Screen } from '@/components/Screen';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { GradientButton } from '@/components/ui';
+import { RallyLockup } from '@/components/RallyMark';
 import { useTheme } from '@/components/ThemeProvider';
-import { useHaptics } from '@/hooks/useHaptics';
-import { spacing, radii, type as typo } from '@/constants/theme';
+import { useLayout } from '@/constants/theme';
 
-const GOLD = '#FFB429';
-const PURPLE = '#8B7BFF';
-const GREEN = '#33D6B5';
+const CARDS = [
+  { key: 'gospel', label: 'Gospel', colors: ['#7A2A6B', '#E0A23A'] as [string, string], x: 22, y: 12, w: 160, h: 230, rot: '-9deg', top: true },
+  { key: 'afro', label: 'Afrobeats', colors: ['#2A4FE0', '#8B7BFF'] as [string, string], x: 202, y: 0, w: 160, h: 210, rot: '8deg', top: true },
+  { key: 'comedy', label: 'Comedy', colors: ['#C8400E', '#FF5468'] as [string, string], x: 122, y: 118, w: 150, h: 210, rot: '-1.5deg', top: false },
+];
 
-// Proportional scale: 1x on a 390pt phone, clamped for small phones and tablets
-const S = Math.min(Math.max(Dimensions.get('window').width / 390, 0.85), 1.3);
+export default function Welcome() {
+  const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const { width } = useWindowDimensions();
+  const { horizontalPad, contentMax, isTablet } = useLayout();
+  // Cards are drawn on a 390 pt stage and scaled to the phone width
+  const s = Math.min(Math.max(width / 390, 0.8), 1.2);
+  const stageH = 350 * s;
 
-function MomentsPage() {
+  const bg: [string, string, string] = isDark ? ['#4A2E22', '#0F0F16', '#33192A'] : ['#F3DCC4', '#F6F4EF', '#F2D3D8'];
+
   return (
-    <View style={pageStyles.wrap}>
-      <Text style={pageStyles.h1}>Moments from the people you love</Text>
-      <Text style={pageStyles.body}>Short videos, behind-the-scenes and live sessions from Favorites across music, comedy, film and more.</Text>
-      <View style={pageStyles.stage}>
-        <View style={pageStyles.phoneFrame}>
-          <LinearGradient colors={[PURPLE, GOLD] as [string, string]} style={pageStyles.phone}>
-            <View style={pageStyles.play}><Ionicons name={'play'} size={Math.round(30 * S)} color={'#fff'} /></View>
-          </LinearGradient>
-          <View style={pageStyles.videoLabel}>
-            <Ionicons name={'mic'} size={13} color={'#111'} />
-            <Text style={pageStyles.videoText}>Mia Adebayo {'\u2022'} Worship set</Text>
-          </View>
-        </View>
-        <View style={pageStyles.sideIcons}>
-          <Ionicons name={'heart'} size={22} color={'#9CA1B4'} />
-          <Ionicons name={'chatbubbles'} size={22} color={'#9CA1B4'} />
-          <Ionicons name={'gift'} size={22} color={'#9CA1B4'} />
-          <Ionicons name={'cloud-upload-outline'} size={22} color={'#9CA1B4'} />
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function GiftsPage() {
-  const gifts = [
-    { icon: 'heart', label: 'Rose' },
-    { icon: 'crown', label: 'Crown' },
-    { icon: 'flame', label: 'Fire' },
-    { icon: 'star', label: 'Star' },
-  ];
-  return (
-    <View style={pageStyles.wrap}>
-      <View style={pageStyles.giftCard}>
-        <LinearGradient colors={['#FF8A1F', '#E5740B'] as [string, string]} style={pageStyles.giftGradient}>
-          <View style={pageStyles.giftRow}>
-            {gifts.map((g) => (
-              <View key={g.label} style={pageStyles.giftChip}>
-                <Ionicons name={g.icon as any} size={18} color={'#fff'} />
-                <Text style={pageStyles.giftChipText}>{g.label}</Text>
+    <LinearGradient colors={bg} locations={[0, 0.6, 1]} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={{ flex: 1 }}>
+      <SafeAreaView style={{ flex: 1 }}>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <View style={{ flex: 1, width: '100%', maxWidth: isTablet ? contentMax : undefined, paddingHorizontal: horizontalPad }}>
+            {/* Card stack */}
+            <View style={{ flex: 1, minHeight: stageH * 0.7, justifyContent: 'flex-end' }}>
+              <View style={{ height: stageH, width: 390 * s, alignSelf: 'center', marginLeft: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                {[CARDS[0], CARDS[1], CARDS[2]].map((c) => (
+                  <LinearGradient
+                    key={c.key}
+                    colors={c.colors}
+                    start={{ x: 0.2, y: 0 }}
+                    end={{ x: 0.8, y: 1 }}
+                    style={[
+                      styles.card,
+                      { left: (c.x - 18) * s, top: c.y * s, width: c.w * s, height: c.h * s, borderRadius: 30 * s, transform: [{ rotate: c.rot }] },
+                      c.key === 'comedy' && { zIndex: 2 },
+                    ]}
+                  >
+                    <Text style={[styles.cardLabel, c.key === 'comedy' ? { position: 'absolute', left: 14 * s, bottom: 18 * s } : { position: 'absolute', left: 16 * s, top: 24 * s }]}>{c.label}</Text>
+                  </LinearGradient>
+                ))}
+                <LinearGradient colors={['#FFB429', '#FF8A1F']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.gift, { right: 6 * s, top: -6 * s, width: 50 * s, height: 50 * s, borderRadius: 16 * s }]}>
+                  <Ionicons name="gift-outline" size={26 * s} color="#2A1700" />
+                </LinearGradient>
               </View>
-            ))}
-          </View>
-          <Ionicons name={'gift'} size={Math.round(64 * S)} color={'#fff'} />
-          <Text style={pageStyles.giftSent}>+ {'\u20a6'}500 sent</Text>
-        </LinearGradient>
-      </View>
-      <Text style={pageStyles.h1Bottom}>Say it with a Gift</Text>
-      <Text style={pageStyles.body}>Send a Gift in a tap during a Moment or live session. See the price in Tokens and naira before you pay.</Text>
-    </View>
-  );
-}
+            </View>
 
-function CommunityPage() {
-  return (
-    <View style={pageStyles.wrap}>
-      <View style={pageStyles.chatCard}>
-        <LinearGradient colors={['#5C6BC0', PURPLE] as [string, string]} style={pageStyles.chatGradient}>
-          <View style={pageStyles.bubble}>
-            <Text style={pageStyles.bubbleName}>Ada {'\u2022'} Fan Club</Text>
-            <Text style={pageStyles.bubbleText}>That bridge gave me chills.</Text>
-          </View>
-          <View style={[pageStyles.bubble, pageStyles.bubbleLeft]}>
-            <Text style={pageStyles.bubbleName}>Chinedu</Text>
-            <Text style={pageStyles.bubbleText}>Replying to Ada: same, I replayed it five times.</Text>
-          </View>
-          <View style={[pageStyles.bubble, pageStyles.bubbleMine]}>
-            <Text style={[pageStyles.bubbleName, { color: 'rgba(255,255,255,0.85)' }]}>You</Text>
-            <Text style={pageStyles.bubbleMineText}>Anyone joining the live room tonight?</Text>
-          </View>
-          <View style={pageStyles.roomPill}>
-            <Ionicons name={'people'} size={14} color={'#fff'} />
-            <Text style={pageStyles.roomText}>1,204 in the room</Text>
-          </View>
-        </LinearGradient>
-      </View>
-      <Text style={pageStyles.h1Bottom}>Join the conversation</Text>
-      <Text style={pageStyles.body}>Threads, chat rooms and fan clubs. Reply, translate and find your people in your own language.</Text>
-    </View>
-  );
-}
+            {/* Brand and promise */}
+            <View style={{ marginTop: 22 }}>
+              <RallyLockup size={26} />
+              <Text style={[styles.h1, { color: colors.text }]} accessibilityRole="header">Show up for the people you love.</Text>
+              <Text style={[styles.sub, { color: colors.mute }]}>Send Gifts, join the room and get seen. Every Favorite, in every language.</Text>
+            </View>
 
-function FairPage() {
-  const bars = [
-    { n: '1', label: 'Consistency', fill: 0.6 },
-    { n: '2', label: 'Community love', fill: 0.45 },
-    { n: '3', label: 'Activity', fill: 0.75 },
-  ];
-  return (
-    <View style={pageStyles.wrap}>
-      <View style={pageStyles.shield}>
-        <Ionicons name={'shield-checkmark'} size={Math.round(40 * S)} color={'#fff'} />
-      </View>
-      <View style={{ gap: 12, alignSelf: 'stretch', marginBottom: spacing.lg }}>
-        {bars.map((b) => (
-          <View key={b.label} style={{ alignSelf: 'stretch' }}>
-            <Text style={pageStyles.barLabel}>{b.n} {b.label}</Text>
-            <View style={pageStyles.barTrack}>
-              <View style={[pageStyles.barFill, { flex: b.fill }]} />
-              <View style={{ flex: 1 - b.fill }} />
+            {/* Actions */}
+            <View style={{ marginTop: 34, gap: 10 }}>
+              <GradientButton label="Get started" fullWidth onPress={() => router.push('/role' as any)} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="I already have an account"
+                onPress={() => router.push('/login' as any)}
+                style={({ pressed }) => [styles.outline, { borderColor: colors.line, backgroundColor: pressed ? colors.panel2 : isDark ? 'rgba(12,13,18,0.35)' : 'rgba(255,255,255,0.6)' }]}
+              >
+                <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700' }}>I already have an account</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel="Browse Favorites without an account"
+                onPress={() => router.replace('/home' as any)}
+                style={styles.browse}
+              >
+                <Text style={{ color: colors.mute, fontSize: 15, fontWeight: '500' }}>Browse Favorites without an account</Text>
+              </Pressable>
             </View>
           </View>
-        ))}
-      </View>
-      <View style={pageStyles.rankPill}>
-        <Text style={pageStyles.rankText}>Spending never changes rank</Text>
-      </View>
-      <Text style={pageStyles.h1Bottom}>Fair by design</Text>
-      <Text style={pageStyles.body}>Rankings reward activity and community, never money. Spending limits and Safe mode are built in.</Text>
-    </View>
-  );
-}
-
-export default function IntroScreen() {
-  const { colors } = useTheme();
-  const router = useRouter();
-  const { impact } = useHaptics();
-  const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
-  const [page, setPage] = useState(0);
-  const pages = [MomentsPage, GiftsPage, CommunityPage, FairPage];
-
-  function goNext() {
-    impact('light');
-    if (page >= pages.length - 1) {
-      router.replace('/welcome' as any);
-      return;
-    }
-    scrollRef.current && scrollRef.current.scrollTo({ x: (page + 1) * width, animated: true });
-  }
-
-  return (
-    <Screen>
-      <View style={styles.topRow}>
-        <View style={{ flex: 1 }} />
-        <Pressable onPress={() => { impact('light'); router.replace('/welcome' as any); }}>
-          <Text style={styles.skip}>Skip</Text>
-        </Pressable>
-      </View>
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        style={{ flex: 1 }}
-        onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
-        scrollEventThrottle={16}
-      >
-        {pages.map((P, i) => (
-          <View key={i} style={{ width, paddingHorizontal: spacing.lg }}>
-            <P />
-          </View>
-        ))}
-      </ScrollView>
-      <View style={styles.dots}>
-        {pages.map((_, i) => (
-          <View key={i} style={[styles.dot, page === i ? styles.dotOn : null]} />
-        ))}
-      </View>
-      <GradientButton
-        label={page >= pages.length - 1 ? 'Get started' : 'Next'}
-        onPress={goNext}
-        fullWidth
-      />
-    </Screen>
+        </View>
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  topRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  skip: { color: '#fff', fontWeight: '800', fontSize: 14, paddingVertical: 6 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 8, paddingVertical: spacing.md },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.25)' },
-  dotOn: { backgroundColor: GOLD, width: 22 },
-});
-
-const pageStyles = StyleSheet.create({
-  wrap: { flex: 1, justifyContent: 'center', gap: 14 },
-  h1: { ...typo.h1, color: '#fff', fontSize: Math.round(26 * S), lineHeight: Math.round(34 * S) },
-  h1Bottom: { ...typo.h1, color: '#fff', fontSize: Math.round(26 * S), lineHeight: Math.round(34 * S), textAlign: 'center' },
-  body: { color: '#9CA1B4', fontSize: 14, lineHeight: 21, textAlign: 'center' },
-  stage: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 10 },
-  phoneFrame: { alignItems: 'center' },
-  phone: { width: Math.round(170 * S), height: Math.round(300 * S), borderRadius: Math.round(24 * S), alignItems: 'center', justifyContent: 'center' },
-  play: { width: Math.round(60 * S), height: Math.round(60 * S), borderRadius: Math.round(30 * S), backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
-  videoLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: GOLD, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radii.full, marginTop: 12 },
-  videoText: { color: '#111', fontWeight: '800', fontSize: 12 },
-  sideIcons: { marginLeft: 14, gap: 22 },
-  giftCard: { alignSelf: 'stretch', borderRadius: radii.lg, overflow: 'hidden', marginBottom: 6 },
-  giftGradient: { alignItems: 'center', paddingVertical: Math.round(26 * S), gap: Math.round(14 * S) },
-  giftRow: { flexDirection: 'row', gap: 18 },
-  giftChip: { alignItems: 'center', gap: 4 },
-  giftChipText: { color: '#fff', fontSize: 11, fontWeight: '700' },
-  giftSent: { color: '#fff', fontWeight: '900', fontSize: 16 },
-  chatCard: { alignSelf: 'stretch', borderRadius: radii.lg, overflow: 'hidden', marginBottom: 6 },
-  chatGradient: { padding: Math.round(18 * S), gap: 10, minHeight: Math.round(240 * S), justifyContent: 'flex-end' },
-  bubble: { alignSelf: 'flex-end', backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: radii.lg, borderTopRightRadius: 4, paddingHorizontal: 14, paddingVertical: 10, maxWidth: Math.round(240 * S) },
-  bubbleLeft: { alignSelf: 'flex-start', borderTopLeftRadius: 4, borderTopRightRadius: radii.lg },
-  bubbleMine: { backgroundColor: GOLD },
-  bubbleName: { color: '#666B7E', fontSize: 10, fontWeight: '800', marginBottom: 2 },
-  bubbleText: { color: '#15151B', fontSize: 13, lineHeight: 18 },
-  bubbleMineText: { color: '#111', fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  roomPill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 6, backgroundColor: 'rgba(139,123,255,0.9)', paddingHorizontal: 14, paddingVertical: 7, borderRadius: radii.full, marginTop: 6 },
-  roomText: { color: '#fff', fontWeight: '800', fontSize: 12 },
-  shield: { width: Math.round(84 * S), height: Math.round(84 * S), borderRadius: Math.round(42 * S), backgroundColor: GREEN, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginBottom: 4 },
-  barLabel: { color: '#fff', fontWeight: '800', fontSize: 13, marginBottom: 6 },
-  barTrack: { flexDirection: 'row', height: 10, borderRadius: 5, backgroundColor: 'rgba(51,214,181,0.18)', overflow: 'hidden' },
-  barFill: { backgroundColor: GREEN },
-  rankPill: { alignSelf: 'center', backgroundColor: 'rgba(51,214,181,0.18)', paddingHorizontal: 14, paddingVertical: 7, borderRadius: radii.full, marginBottom: 4 },
-  rankText: { color: GREEN, fontWeight: '800', fontSize: 12 },
+  card: { position: 'absolute', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 22, shadowOffset: { width: 0, height: 12 }, elevation: 10 },
+  cardLabel: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', letterSpacing: -0.2 },
+  gift: { position: 'absolute', alignItems: 'center', justifyContent: 'center', zIndex: 3, transform: [{ rotate: '9deg' }] },
+  h1: { fontSize: 30, lineHeight: 36, fontWeight: '800', letterSpacing: -0.8, marginTop: 14 },
+  sub: { fontSize: 15.5, lineHeight: 21, fontWeight: '500', marginTop: 12, maxWidth: 340 },
+  outline: { height: 54, borderRadius: 18, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  browse: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

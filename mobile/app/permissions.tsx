@@ -3,11 +3,11 @@
  * Clean status display + request flow.
  */
 import { useEffect, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { Screen } from '@/components/Screen';
-import { GradientButton, GlassCard } from '@/components/ui';
+import { View, Text } from 'react-native';
+import { Stack } from 'expo-router';
+import { Page, Footer } from '@/components/studio/Kit';
+import { Badge } from '@/components/studio/Kit2';
 import { useTheme } from '@/components/ThemeProvider';
-import { spacing, radii, type as typo } from '@/constants/theme';
 import * as Notifications from 'expo-notifications';
 import { useHaptics } from '@/hooks/useHaptics';
 
@@ -65,106 +65,27 @@ export default function PermissionsScreen() {
     notif === 'granted'
       ? 'Granted'
       : notif === 'denied'
-      ? 'Blocked — enable in system settings'
+      ? 'Blocked'
       : notif === 'undetermined'
       ? 'Not asked yet'
       : 'Unknown';
 
-  const badgeColor =
-    notif === 'granted'
-      ? colors.success
-      : notif === 'denied'
-      ? colors.danger
-      : colors.muted;
-
+  const tone = notif === 'granted' ? 'teal' : notif === 'denied' ? 'coral' : 'mute';
   return (
-    <Screen scroll={false} padded>
-      <Text style={[styles.h1, { color: colors.text }]}>Permissions</Text>
-      <Text style={[styles.subtitle, { color: colors.muted }]}>
-        Control what Rally can access on your device.
-      </Text>
-
-      <GlassCard style={{ marginTop: spacing.sm }}>
-        <View style={styles.cardHead}>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>
-            Notifications
-          </Text>
-          <View
-            style={[
-              styles.badge,
-              { backgroundColor: badgeColor + '20' },
-            ]}
-          >
-            <Text style={{ color: badgeColor, fontWeight: '700', fontSize: 12 }}>
-              {statusLabel}
-            </Text>
-          </View>
+    <Page title="Permissions" footer={notif !== 'granted' ? <Footer label={busy ? 'Asking...' : 'Allow notifications'} onPress={request} loading={busy} disabled={busy || notif === 'denied'} /> : undefined}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <Text style={{ color: colors.mute, fontSize: 14.5, lineHeight: 21, marginTop: 6, marginBottom: 14 }}>Control what Rally can access on your device.</Text>
+      <View style={{ padding: 16, borderRadius: 20, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 16, fontWeight: '800' }}>Notifications</Text>
+          <Badge label={statusLabel} tone={tone} />
         </View>
-
-        <Text style={[styles.cardBody, { color: colors.muted }]}>
+        <Text style={{ color: colors.mute, fontSize: 14.5, lineHeight: 21 }}>
           Rally sends alerts for new Moments, gifts, campaign updates, and security events.
-          {notif === 'denied'
-            ? ' You previously declined — please re-enable notifications in your phone settings.'
-            : ''}
+          {notif === 'denied' ? ' You previously declined. Please re-enable notifications in your phone settings.' : ''}
         </Text>
-
-        {notif !== 'granted' && (
-          <View style={{ marginTop: spacing.md }}>
-            <GradientButton
-              label={busy ? 'Asking…' : 'Allow notifications'}
-              onPress={request}
-              loading={busy}
-              disabled={busy || notif === 'denied'}
-              fullWidth
-            />
-          </View>
-        )}
-
-        {notif === 'granted' && (
-          <Text
-            style={{
-              marginTop: spacing.md,
-              color: colors.success,
-              fontWeight: '600',
-              fontSize: 13,
-            }}
-          >
-            You’re all set — you’ll receive important updates.
-          </Text>
-        )}
-      </GlassCard>
-    </Screen>
+        {notif === 'granted' && <Text style={{ marginTop: 12, color: colors.teal, fontWeight: '700', fontSize: 13.5 }}>You are all set. You will receive important updates.</Text>}
+      </View>
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  h1: {
-    ...typo.h1,
-    marginTop: spacing.sm,
-    marginBottom: 6,
-  },
-  subtitle: {
-    ...typo.body,
-    marginBottom: spacing.lg,
-    lineHeight: 21,
-  },
-  cardHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.full,
-  },
-  cardBody: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-});

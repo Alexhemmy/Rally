@@ -1,156 +1,58 @@
-/** Verification
- * Start KYC so Favorites can receive payouts.
- */
+/** Verification - Rally design (screen 89). Keeps POST /api/providers/kyc/start. */
 import { useState } from 'react';
-import { Text, StyleSheet, View } from 'react-native';
-import { Screen } from '@/components/Screen';
-import { GradientButton, GlassCard, SectionHeader } from '@/components/ui';
-import { SwipeBack } from '@/components/SwipeBack';
+import { Alert, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as Linking from 'expo-linking';
+import { Page, Group, Row, Footer, Note } from '@/components/studio/Kit';
 import { useTheme } from '@/components/ThemeProvider';
-import { api, getToken } from '@/lib/api';
-import { spacing, radii, type as typo } from '@/constants/theme';
+import { api } from '@/lib/api';
+import { useApi } from '@/lib/useApi';
 import { useHaptics } from '@/hooks/useHaptics';
 
-export default function VerifyScreen() {
+type Step = { id: string; title: string; body: string; status: 'done' | 'current' | 'todo' };
+const DEFAULT_STEPS: Step[] = [
+  { id: 'phone', title: 'Phone number', body: 'Confirmed', status: 'done' },
+  { id: 'id', title: 'Government ID', body: 'Upload a clear photo of your NIN slip, passport or driver\'s licence.', status: 'current' },
+  { id: 'selfie', title: 'Selfie check', body: 'A short video to match your face to your ID.', status: 'todo' },
+  { id: 'review', title: 'Review', body: 'Usually done within 24 hours. We will notify you.', status: 'todo' },
+];
+
+export default function Verify() {
   const { colors } = useTheme();
   const { impact } = useHaptics();
-
-  const [session, setSession] = useState<any>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const st = useApi<{ steps?: Step[] }>('/api/providers/kyc/status'); // TODO(api)
+  const steps = st.data?.steps ?? DEFAULT_STEPS;
 
   async function start() {
-    const token = getToken();
-    if (!token) {
-      setError('Please log in to start verification');
-      return;
-    }
-
-    setLoading(true);
-    setError('');
-    impact('medium');
-
+    setBusy(true); impact('medium');
     try {
-      const r = await api<{ session: any }>('/api/providers/kyc/start', {
-        method: 'POST',
-        token,
-      });
-      setSession(r.session);
-      impact('success');
-    } catch (e: any) {
-      setError(e.message || 'Could not start verification');
-    } finally {
-      setLoading(false);
-    }
+      const r = await api<{ session: any }>('/api/providers/kyc/start', { method: 'POST' });
+      const url = r.session?.url || r.session?.redirectUrl;
+      if (url) await Linking.openURL(url);
+      impact('success'); st.reload();
+    } catch (e: any) { Alert.alert('Verification', e.message || 'Could not start verification.'); } finally { setBusy(false); }
   }
 
   return (
-    <SwipeBack>
-      <Screen>
-        <Text style={[styles.h1, { color: colors.text }]}>Verification</Text>
-        <Text style={[styles.subtitle, { color: colors.muted }]}>
-          Identity verification is required before you can receive payouts.
-        </Text>
-
-        <GlassCard style={{ marginTop: spacing.sm }}>
-          <SectionHeader title="KYC check" />
-
-          <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 16 }}>
-            We’ll guide you through a quick identity check with our verification partner.
-            This only needs to be done once.
-          </Text>
-
-          <GradientButton
-            label={loading ? 'Starting…' : session ? 'Restart verification' : 'Start KYC'}
-            onPress={start}
-            loading={loading}
-            disabled={loading}
-            fullWidth
-          />
-
-          {error ? (
-            <Text
-              style={{
-                color: colors.danger,
-                marginTop: 12,
-                fontWeight: '600',
-                fontSize: 13,
-              }}
-            >
-              {error}
-            </Text>
-          ) : null}
-        </GlassCard>
-
-        {session && (
-          <GlassCard style={{ marginTop: spacing.md }}>
-            <SectionHeader title="Current session" />
-
-            <View style={styles.row}>
-              <Text style={{ color: colors.muted, fontSize: 14 }}>Provider</Text>
-              <Text style={{ color: colors.text, fontWeight: '600' }}>
-                {session.provider || '—'}
-              </Text>
+    <Page title="Verification" footer={<Footer label="Continue" onPress={start} loading={busy} />}>
+      <Text style={{ color: colors.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.5, marginTop: 14 }}>Verify before you cash out</Text>
+      <Text style={{ color: colors.mute, fontSize: 15, lineHeight: 22, marginTop: 8 }}>This keeps fans and payouts safe. It takes about 5 minutes.</Text>
+      <View style={{ marginTop: 20, gap: 4 }}>
+        {steps.map((s, i) => (
+          <View key={s.id} style={{ flexDirection: 'row', gap: 14, paddingVertical: 10 }}>
+            <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: s.status === 'done' ? colors.teal : 'transparent', borderWidth: s.status === 'done' ? 0 : 2, borderColor: s.status === 'current' ? colors.gold : colors.line }}>
+              {s.status === 'done' ? <Ionicons name="checkmark" size={16} color={colors.onTeal} /> : <Text style={{ color: s.status === 'current' ? colors.gold : colors.dim, fontSize: 13, fontWeight: '800' }}>{i + 1}</Text>}
             </View>
-
-            <View style={[styles.row, { marginTop: 10 }]}>
-              <Text style={{ color: colors.muted, fontSize: 14 }}>Status</Text>
-              <View
-                style={[
-                  styles.statusPill,
-                  {
-                    backgroundColor:
-                      session.status === 'approved'
-                        ? colors.success + '20'
-                        : session.status === 'rejected'
-                        ? colors.danger + '20'
-                        : colors.primaryMuted,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color:
-                      session.status === 'approved'
-                        ? colors.success
-                        : session.status === 'rejected'
-                        ? colors.danger
-                        : colors.primary,
-                    fontWeight: '700',
-                    fontSize: 12,
-                    textTransform: 'capitalize',
-                  }}
-                >
-                  {session.status || 'pending'}
-                </Text>
-              </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700' }}>{s.title}</Text>
+              <Text style={{ color: colors.mute, fontSize: 13.5, lineHeight: 19, marginTop: 2 }}>{s.body}</Text>
             </View>
-          </GlassCard>
-        )}
-      </Screen>
-    </SwipeBack>
+          </View>
+        ))}
+      </View>
+      <View style={{ marginTop: 14 }}><Group><Row icon="camera-outline" title="Upload ID photo" body="JPG or PNG, up to 10 MB" onPress={start} last /></Group></View>
+      <View style={{ marginTop: 14 }}><Note icon="lock-closed-outline">Your ID is encrypted, used only for verification and never shown on your page.</Note></View>
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  h1: {
-    ...typo.h1,
-    marginTop: spacing.sm,
-    marginBottom: 6,
-  },
-  subtitle: {
-    ...typo.body,
-    marginBottom: spacing.lg,
-    lineHeight: 21,
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  statusPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.full,
-  },
-});

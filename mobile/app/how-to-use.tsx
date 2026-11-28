@@ -1,115 +1,38 @@
-/** How to use
- * Simple step-by-step guide for new users.
- */
-import { Text, StyleSheet, View } from 'react-native';
-import { Screen } from '@/components/Screen';
-import { GlassCard } from '@/components/ui';
+/** How to use - restyled with the studio Kit. */
+import { Text, View } from 'react-native';
+import { Stack } from 'expo-router';
+import { Page, Note } from '@/components/studio/Kit';
 import { useTheme } from '@/components/ThemeProvider';
-import { spacing, radii, type as typo } from '@/constants/theme';
 
 const STEPS = [
-  {
-    number: '1',
-    title: 'Register as Fan or Favorite',
-    body: 'Create an account and choose your role.',
-  },
-  {
-    number: '2',
-    title: 'Buy Tokens',
-    body: 'Tokens are used to send Gifts and support Favorites.',
-  },
-  {
-    number: '3',
-    title: 'Send Gifts',
-    body: 'Gift on profiles and Moments to show support.',
-  },
-  {
-    number: '4',
-    title: 'Share profiles',
-    body: 'Use the system share sheet to spread the word.',
-  },
-  {
-    number: '5',
-    title: 'Favorites: Verify & cash out',
-    body: 'Complete KYC to withdraw earnings safely.',
-  },
+  { title: 'Register as Fan or Favorite', body: 'Create an account and choose your role.' },
+  { title: 'Buy Tokens', body: 'Tokens are used to send Gifts and support Favorites.' },
+  { title: 'Send Gifts', body: 'Gift on profiles and Moments to show support.' },
+  { title: 'Enter giveaways', body: 'Entry is always free. Spending never changes your chance.' },
+  { title: 'Share profiles', body: 'Use the system share sheet to spread the word.' },
+  { title: 'Favorites: Verify & cash out', body: 'Complete KYC to withdraw earnings safely.' },
 ];
 
 export default function HowToUseScreen() {
   const { colors } = useTheme();
-
   return (
-    <Screen>
-      <Text style={[styles.h1, { color: colors.text }]}>How to use</Text>
-      <Text style={[styles.subtitle, { color: colors.muted }]}>
-        A quick overview of the core flow on Rally.
-      </Text>
-
-      <View style={{ gap: 12, marginTop: spacing.sm }}>
-        {STEPS.map((step) => (
-          <GlassCard key={step.number} style={styles.stepCard}>
-            <View style={styles.row}>
-              <View
-                style={[
-                  styles.numberCircle,
-                  { backgroundColor: colors.primaryMuted },
-                ]}
-              >
-                <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 15 }}>
-                  {step.number}
-                </Text>
-              </View>
-
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.stepTitle, { color: colors.text }]}>
-                  {step.title}
-                </Text>
-                <Text style={[styles.stepBody, { color: colors.muted }]}>
-                  {step.body}
-                </Text>
-              </View>
+    <Page title="How to use">
+      <Stack.Screen options={{ headerShown: false }} />
+      <Text style={{ color: colors.mute, fontSize: 14.5, lineHeight: 21, marginTop: 6, marginBottom: 14 }}>A quick overview of the core flow on Rally.</Text>
+      <View style={{ gap: 12 }}>
+        {STEPS.map((s, i) => (
+          <View key={s.title} accessible accessibilityLabel={`Step ${i + 1}. ${s.title}. ${s.body}`} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14, padding: 16, borderRadius: 20, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line }}>
+            <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.gold + '26', alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: colors.gold, fontWeight: '800', fontSize: 15 }}>{i + 1}</Text>
             </View>
-          </GlassCard>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800' }}>{s.title}</Text>
+              <Text style={{ color: colors.mute, fontSize: 14, lineHeight: 20, marginTop: 2 }}>{s.body}</Text>
+            </View>
+          </View>
         ))}
       </View>
-    </Screen>
+      <View style={{ marginTop: 16 }}><Note>Money never ranks anyone or gates access.</Note></View>
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  h1: {
-    ...typo.h1,
-    marginTop: spacing.sm,
-    marginBottom: 6,
-  },
-  subtitle: {
-    ...typo.body,
-    marginBottom: spacing.lg,
-    lineHeight: 21,
-  },
-  stepCard: {
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 14,
-  },
-  numberCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepTitle: {
-    fontWeight: '700',
-    fontSize: 15,
-    marginBottom: 2,
-  },
-  stepBody: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-});

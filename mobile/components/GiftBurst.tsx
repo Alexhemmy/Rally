@@ -9,12 +9,10 @@ import { useTheme } from '@/components/ThemeProvider';
 type Props = {
   visible: boolean;
   emoji?: string;
-  title?: string;
-  sub?: string;
   onDone?: () => void;
 };
 
-export function GiftBurst({ visible, emoji = '🎁', title, sub, onDone }: Props) {
+export function GiftBurst({ visible, emoji = '🎁', onDone }: Props) {
   const { colors } = useTheme();
 
   const scale = useRef(new Animated.Value(0)).current;
@@ -104,14 +102,9 @@ export function GiftBurst({ visible, emoji = '🎁', title, sub, onDone }: Props
         ]}
       >
         <Text style={styles.emoji}>{emoji}</Text>
-        {title ? (
-          <Text style={styles.burstTitle}>{title}</Text>
-        ) : (
-          <Text style={[styles.label, { color: colors.primaryHover }]}>
-            Gift sent!
-          </Text>
-        )}
-        {sub ? <Text style={styles.burstSub}>{sub}</Text> : null}
+        <Text style={[styles.label, { color: colors.primaryHover }]}>
+          Gift sent!
+        </Text>
       </Animated.View>
 
       {particles.map((p, i) => (
@@ -158,6 +151,4 @@ const styles = StyleSheet.create({
     position: 'absolute',
     fontSize: 22,
   },
-  burstTitle: { color: '#fff', fontWeight: '900', fontSize: 18, marginTop: 10, textAlign: 'center' },
-  burstSub: { color: 'rgba(255,255,255,0.75)', fontWeight: '700', fontSize: 14, marginTop: 3, textAlign: 'center' },
 });

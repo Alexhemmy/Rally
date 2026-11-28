@@ -1,19 +1,15 @@
-/** Tabs layout - Rally design system
- * Home - Moments - [+ create] - Inbox - Me
- * Gold accent, centered create button, Discover hidden (opened from Home).
+/** Tabs layout - Rally design
+ * Home · Moments · [+ create] · Inbox · Me
+ * Full-width 86 px bar, translucent ink, 1 px top border. Active gold, inactive mute.
+ * Wallet stays routable (from Me) but is not a tab.
  */
 import { Redirect, Tabs, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
 import { Pressable, View, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/components/ThemeProvider';
 import { useSession } from '@/components/SessionProvider';
-import { radii } from '@/constants/theme';
-import { api } from '@/lib/api';
-import { BreakPrompt } from '@/components/BreakPrompt';
-
-
+import { radii, sizes } from '@/constants/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -26,131 +22,64 @@ function TabIcon({
   color: string;
   focused: boolean;
 }) {
-  const iconName = focused ? name : ((name + '-outline') as IconName);
+  const iconName = focused ? name : ((name + "-outline") as IconName);
   return <Ionicons name={iconName} size={24} color={color} />;
 }
 
 export default function TabsLayout() {
   const { session, loading } = useSession();
-  const { colors, isDark, setMode } = useTheme();
+  const { colors, isDark } = useTheme();
   const router = useRouter();
-  const [liveCount, setLiveCount] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    api<{ sessions: { status: string }[] }>('/api/live', { skipAuth: true })
-      .then((r) => {
-        if (alive) setLiveCount((r.sessions || []).filter((s) => s.status === 'live').length);
-      })
-      .catch(() => {
-        // offline
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   if (loading) return null;
   if (!session) return <Redirect href="/login" />;
 
-  const cycleTheme = () => setMode(isDark ? 'light' : 'dark');
+  const translucent = isDark ? 'rgba(12,13,18,0.92)' : 'rgba(246,244,239,0.92)';
 
   return (
-    <>
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: colors.bg },
-        headerTintColor: colors.primary,
-        headerTitleStyle: {
-          color: colors.text,
-          fontWeight: '700',
-          fontSize: 16,
-          letterSpacing: 0,
-        },
+        headerStyle: { backgroundColor: colors.ink },
+        headerTintColor: colors.text,
+        headerTitleAlign: 'center',
+        headerTitleStyle: { color: colors.text, fontWeight: '700', fontSize: 16 },
         headerShadowVisible: false,
         tabBarStyle: {
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: 86,
+          height: Platform.OS === 'ios' ? sizes.tabBar : sizes.tabBarAndroid,
           paddingTop: 8,
-          paddingBottom: Platform.OS === 'ios' ? 24 : 8,
-          paddingHorizontal: 6,
-          backgroundColor: isDark ? 'rgba(12, 13, 18, 0.92)' : 'rgba(246, 244, 239, 0.92)',
+          paddingBottom: Platform.OS === 'ios' ? 28 : 10,
+          backgroundColor: translucent,
           borderTopWidth: 1,
-          borderColor: colors.border,
-          borderRadius: 0,
+          borderTopColor: colors.line,
+          elevation: 0,
         },
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.tabInactive,
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-          marginTop: 2,
-        },
-        sceneStyle: { backgroundColor: colors.bg },
+        tabBarActiveTintColor: colors.gold,
+        tabBarInactiveTintColor: colors.mute,
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', marginTop: 2 },
+        sceneStyle: { backgroundColor: colors.ink },
       }}
     >
-      {/* Home */}
       <Tabs.Screen
-        name="index"
+        name="home"
         options={{
           title: 'Rally',
+          headerShown: false,
           tabBarLabel: 'Home',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="home" color={color} focused={focused} />
-          ),
-          headerRight: () => (
-            <View style={styles.headerActions}>
-              <Pressable
-                onPress={() => router.push('/live')}
-                hitSlop={10}
-                accessibilityLabel="Live sessions"
-                style={styles.liveWrap}
-              >
-                <Ionicons name="radio-outline" size={22} color={colors.text} />
-                {liveCount > 0 && <View style={styles.liveDot} />}
-              </Pressable>
-              <Pressable
-                onPress={() => router.push('/explore')}
-                hitSlop={10}
-                accessibilityLabel="Discover and search"
-              >
-                <Ionicons name="search" size={22} color={colors.text} />
-              </Pressable>
-              <Pressable
-                onPress={() => router.push('/notifications')}
-                hitSlop={10}
-                accessibilityLabel="Notifications"
-              >
-                <Ionicons name="notifications-outline" size={22} color={colors.text} />
-              </Pressable>
-              <Pressable
-                onPress={cycleTheme}
-                hitSlop={10}
-                accessibilityLabel="Toggle theme"
-              >
-                <Ionicons name={isDark ? 'sunny' : 'moon'} size={20} color={colors.primary} />
-              </Pressable>
-            </View>
-          ),
+          tabBarIcon: ({ color, focused }) => <TabIcon name="home" color={color} focused={focused} />,
         }}
       />
 
-      {/* Moments */}
       <Tabs.Screen
         name="feed"
         options={{
           title: 'Moments',
+          headerShown: false,
           tabBarLabel: 'Moments',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="play" color={color} focused={focused} />
-          ),
+          tabBarIcon: ({ color, focused }) => <TabIcon name="play-circle" color={color} focused={focused} />,
         }}
       />
 
-      {/* Center create (+) */}
+      {/* Centre create (+): gold square, label on gold is dark */}
       <Tabs.Screen
         name="create"
         options={{
@@ -159,69 +88,37 @@ export default function TabsLayout() {
           tabBarIcon: () => null,
           tabBarButton: () => (
             <Pressable
-              onPress={() => router.push('/create')}
-              accessibilityLabel="Create"
+              onPress={() => router.push('/record')}
+              accessibilityLabel="Create a Moment"
               accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.createWrap,
-                pressed && { transform: [{ scale: 0.92 }] },
-              ]}
+              style={({ pressed }) => [styles.createWrap, pressed && { opacity: 0.88 }]}
             >
-              <LinearGradient
-                colors={[colors.primary, colors.primaryHover] as [string, string]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.createBtn}
-              >
-                <Ionicons name="add" size={24} color="#2A1700" />
+              <LinearGradient colors={[...colors.gradient] as [string, string]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.createBtn}>
+                <Ionicons name="add" size={26} color={colors.onPrimary} />
               </LinearGradient>
             </Pressable>
           ),
         }}
       />
 
-      {/* Inbox */}
       <Tabs.Screen
         name="inbox"
         options={{
           title: 'Inbox',
           tabBarLabel: 'Inbox',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="mail" color={color} focused={focused} />
-          ),
+          tabBarIcon: ({ color, focused }) => <TabIcon name="chatbubble" color={color} focused={focused} />,
         }}
       />
 
-      {/* Me */}
       <Tabs.Screen
         name="you"
         options={{
           title: 'Me',
           tabBarLabel: 'Me',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="person" color={color} focused={focused} />
-          ),
+          tabBarIcon: ({ color, focused }) => <TabIcon name="person" color={color} focused={focused} />,
           headerRight: () => (
             <View style={styles.headerActions}>
-              <Pressable
-                onPress={() => router.push('/wallet')}
-                hitSlop={10}
-                accessibilityLabel="Wallet"
-              >
-                <Ionicons name="wallet-outline" size={21} color={colors.text} />
-              </Pressable>
-              <Pressable
-                onPress={() => router.push('/connection')}
-                hitSlop={10}
-                accessibilityLabel="Connection settings"
-              >
-                <Ionicons name="server-outline" size={21} color={colors.text} />
-              </Pressable>
-              <Pressable
-                onPress={() => router.push('/permissions')}
-                hitSlop={10}
-                accessibilityLabel="App permissions"
-              >
+              <Pressable onPress={() => router.push('/permissions')} hitSlop={12} accessibilityRole="button" accessibilityLabel="App permissions" style={styles.hit}>
                 <Ionicons name="shield-checkmark-outline" size={22} color={colors.text} />
               </Pressable>
             </View>
@@ -229,58 +126,15 @@ export default function TabsLayout() {
         }}
       />
 
-      {/* Discover - opened from the Home search icon */}
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Discover',
-          href: null,
-        }}
-      />
-
-      {/* Wallet - reachable from Me */}
-      <Tabs.Screen
-        name="wallet"
-        options={{
-          title: 'Wallet',
-          href: null,
-        }}
-      />
+      {/* Reachable from Me, not a tab */}
+      <Tabs.Screen name="wallet" options={{ href: null, title: 'Wallet' }} />
     </Tabs>
-    <BreakPrompt />
-    </>
   );
 }
 
 const styles = StyleSheet.create({
-  liveWrap: {
-    position: 'relative',
-  },
-  liveDot: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#FF5468',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    paddingHorizontal: 16,
-  },
-  createWrap: {
-    marginTop: -6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  createBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  headerActions: { flexDirection: 'row', alignItems: 'center', paddingRight: 6 },
+  hit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  createWrap: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', paddingTop: 2 },
+  createBtn: { width: 48, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 });

@@ -81,6 +81,8 @@ export function Screen({
   const content = (
     <View
       style={[
+        // Lets screens pin a footer button with a flex:1 spacer (flexGrow when scrolling so tall content still scrolls)
+        scroll ? { flexGrow: 1 } : { flex: 1 },
         isTablet && { width: '100%', maxWidth: contentMax },
         contentStyle,
       ]}

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { View, Text } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
 import { useTheme } from '@/components/ThemeProvider';
-import { PrimaryButton } from '@/components/PrimaryButton';
+import { Page, Group, Row, Note } from '@/components/studio/Kit';
+import { GradientButton, TextField } from '@/components/ui';
 import { getApiUrl, setApiUrl, hasBakedUrl } from '@/lib/config';
 import { useNetwork } from '@/hooks/useNetwork';
 
@@ -31,15 +32,16 @@ export default function ConnectionScreen() {
     }
     setTesting(true);
     setStatus(null);
+    let t: ReturnType<typeof setTimeout> | undefined;
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 6000);
+      t = setTimeout(() => ctrl.abort(), 6000);
       const res = await fetch(target + '/health', { signal: ctrl.signal });
       clearTimeout(t);
       if (res.ok) setStatus({ ok: true, msg: 'Connected — server is healthy.' });
       else setStatus({ ok: false, msg: 'Server responded with error ' + res.status + '.' });
     } catch {
-      clearTimeout;
+      if (t) clearTimeout(t);
       setStatus({ ok: false, msg: 'Could not reach that server. Check the URL and your network.' });
     } finally {
       setTesting(false);
@@ -53,65 +55,21 @@ export default function ConnectionScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={[styles.wrap, { backgroundColor: colors.bg }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Text style={[styles.h1, { color: colors.text }]}>Server connection</Text>
-      <Text style={[styles.p, { color: colors.muted }]}>
+    <Page title="Server connection">
+      <Stack.Screen options={{ headerShown: false }} />
+      <Text style={{ color: colors.mute, fontSize: 14.5, lineHeight: 21, marginTop: 6, marginBottom: 14 }}>
         {hasBakedUrl()
           ? 'This build already has a server configured. You can override it below if you run your own backend.'
           : 'This build has no baked-in server. Enter the address of your Rally backend so the app can connect.'}
       </Text>
-
-      <Text style={[styles.label, { color: colors.text }]}>Server URL</Text>
-      <TextInput
-        value={url}
-        onChangeText={setUrl}
-        placeholder="https://api.yourdomain.com"
-        placeholderTextColor={colors.muted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-        style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
-      />
-
-      <View style={styles.row}>
-        <View style={styles.grow}>
-          <PrimaryButton label={testing ? 'Testing…' : 'Test connection'} onPress={() => test()} disabled={testing} />
-        </View>
-        <View style={styles.grow}>
-          <PrimaryButton label="Save" variant="ghost" onPress={save} />
-        </View>
+      <TextField label="Server URL" value={url} onChangeText={setUrl} placeholder="https://api.yourdomain.com" autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel="Server URL" />
+      <View style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
+        <View style={{ flex: 1 }}><GradientButton label={testing ? 'Testing...' : 'Test connection'} onPress={() => test()} loading={testing} disabled={testing} fullWidth /></View>
+        <View style={{ flex: 1 }}><GradientButton label="Save" variant="ghost" onPress={save} fullWidth /></View>
       </View>
-
-      {status && (
-        <View style={[styles.status, { backgroundColor: status.ok ? colors.primaryMuted : 'rgba(220,38,38,0.12)' }]}>
-          <Text style={[styles.statusText, { color: status.ok ? colors.primary : colors.danger }]}>{status.msg}</Text>
-        </View>
-      )}
-
-      <Pressable onPress={() => router.push('/permissions')} style={styles.linkRow}>
-        <Text style={[styles.link, { color: colors.primary }]}>App permissions →</Text>
-      </Pressable>
-
-      <Text style={[styles.hint, { color: colors.muted }]}>
-        Tip: for local testing on the same Wi-Fi, use your computer's IP like http://192.168.1.20:4000
-      </Text>
-      {testing ? <ActivityIndicator color={colors.primary} style={styles.spinner} /> : null}
-    </KeyboardAvoidingView>
+      {status && <View style={{ marginTop: 14 }} accessibilityLiveRegion="polite"><Note icon={status.ok ? 'checkmark-circle-outline' : 'alert-circle-outline'} tone={status.ok ? 'teal' : 'gold'}>{status.msg}</Note></View>}
+      <View style={{ marginTop: 18 }}><Group><Row icon="notifications-outline" title="App permissions" onPress={() => router.push('/permissions')} last /></Group></View>
+      <Text style={{ color: colors.dim, fontSize: 12.5, lineHeight: 18, marginTop: 14 }}>Tip: for local testing on the same Wi-Fi, use your computer's IP like http://192.168.1.20:4000</Text>
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: { flex: 1, padding: 20, gap: 12 },
-  h1: { fontSize: 24, fontWeight: '800', marginTop: 8 },
-  p: { fontSize: 14, lineHeight: 20 },
-  label: { fontSize: 13, fontWeight: '700', marginTop: 8 },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
-  row: { flexDirection: 'row', gap: 12, marginTop: 4 },
-  grow: { flex: 1 },
-  status: { borderRadius: 12, padding: 12 },
-  statusText: { fontWeight: '700', fontSize: 13 },
-  linkRow: { marginTop: 16 },
-  link: { fontWeight: '700', fontSize: 15 },
-  hint: { fontSize: 12, lineHeight: 17, marginTop: 12 },
-  spinner: { marginTop: 8 },
-});

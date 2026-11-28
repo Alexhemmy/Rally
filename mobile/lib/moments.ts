@@ -1,0 +1,92 @@
+/** Moment helpers: one place that turns the API's moment object into what the UI needs.
+ * TODO(api): confirm field names. Anything missing falls back safely, so the feed still renders.
+ */
+export type MomentView = {
+  id: string;
+  kind: 'video' | 'photo' | 'poll' | 'text';
+  title: string;
+  text: string;
+  handle: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  verified: boolean;
+  tag?: string | null;
+  createdAt?: string | null;
+  mediaUrl?: string | null;
+  durationSec?: number | null;
+  videoUrl?: string | null;
+  soundId?: string | null;
+  soundTitle?: string | null;
+  mediaCount: number;
+  comments: number;
+  likes: number;
+  gifts: number;
+  saved: boolean;
+  translatedFrom?: string | null;
+  poll?: { question: string; options: { id: string; label: string; votes: number }[]; total: number; endsAt?: string | null; voted?: string | null } | null;
+};
+
+export function normalizeMoment(m: any): MomentView {
+  const fav = m?.favorite ?? {};
+  const user = fav.user ?? m?.user ?? {};
+  const media: any[] = Array.isArray(m?.media) ? m.media : [];
+  const first = media[0];
+  const poll = m?.poll
+    ? {
+        question: m.poll.question ?? m.title ?? '',
+        options: (m.poll.options ?? []).map((o: any) => ({ id: String(o.id), label: o.label ?? o.text ?? '', votes: o.votes ?? 0 })),
+        total: m.poll.total ?? (m.poll.options ?? []).reduce((n: number, o: any) => n + (o.votes ?? 0), 0),
+        endsAt: m.poll.endsAt ?? null,
+        voted: m.poll.votedOptionId ?? null,
+      }
+    : null;
+  const kind: MomentView['kind'] = poll ? 'poll' : (first?.kind ?? m?.kind ?? '').toString().toLowerCase().includes('video') || m?.videoUrl ? 'video'
+    : first || m?.imageUrl || m?.thumbnailUrl ? 'photo' : 'text';
+  return {
+    id: String(m?.id ?? ''),
+    kind,
+    title: m?.title ?? '',
+    text: m?.body ?? m?.caption ?? m?.text ?? m?.title ?? '',
+    handle: user.handle ?? 'rally',
+    displayName: user.displayName ?? user.handle ?? 'Rally',
+    avatarUrl: user.avatarUrl ?? null,
+    verified: !!(fav.verificationStatus === 'VERIFIED' || fav.verified || user.verified),
+    tag: m?.categoryTag ?? null,
+    createdAt: m?.createdAt ?? null,
+    mediaUrl: first?.thumbnailUrl ?? first?.url ?? m?.thumbnailUrl ?? m?.imageUrl ?? null,
+    durationSec: first?.durationSec ?? m?.durationSec ?? null,
+    videoUrl: m?.videoUrl ?? (String(first?.kind ?? '').toLowerCase().includes('video') ? first?.url : null) ?? null,
+    soundId: m?.sound?.id ?? null,
+    soundTitle: m?.sound?.title ?? null,
+    mediaCount: Math.max(media.length, first || m?.imageUrl ? 1 : 0),
+    comments: m?.commentCount ?? m?._count?.comments ?? 0,
+    likes: m?.likeCount ?? m?._count?.likes ?? 0,
+    gifts: m?.giftCount ?? m?._count?.gifts ?? 0,
+    saved: !!m?.saved,
+    translatedFrom: m?.translatedFrom ?? null,
+    poll,
+  };
+}
+
+export function timeAgo(iso?: string | null): string {
+  if (!iso) return '';
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'now';
+  if (s < 3600) return Math.floor(s / 60) + 'm';
+  if (s < 86400) return Math.floor(s / 3600) + 'h';
+  if (s < 604800) return Math.floor(s / 86400) + 'd';
+  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+/** 1204 -> 1.2K, 48200 -> 48.2K, 1.4M */
+export function compact(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 1e6) return (n / 1000).toFixed(n < 10000 ? 1 : n < 100000 ? 1 : 0).replace(/\.0$/, '') + 'K';
+  return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+}
+
+export function mmss(sec?: number | null) {
+  if (!sec && sec !== 0) return '';
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return m + ':' + String(s).padStart(2, '0');
+}

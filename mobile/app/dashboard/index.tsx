@@ -1,183 +1,76 @@
-/** Dashboard
- * Creator hub for Favorites — earnings, payouts, verification, and more.
+/** Favorite Studio - Rally design (screen 88)
+ * Cash-out card, audience stats, This week checklist. Money never changes rank.
  */
-import { useEffect, useState } from 'react';
-import { Text, StyleSheet, View, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Screen } from '@/components/Screen';
-import { GlassCard, Avatar, SectionHeader, EmptyState } from '@/components/ui';
-import { SwipeBack } from '@/components/SwipeBack';
+import { Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Page, Cap, Group, Row, Tile, Loading, Failed, Note } from '@/components/studio/Kit';
+import { Avatar } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
-import { api, getToken } from '@/lib/api';
-import { spacing, radii, type as typo } from '@/constants/theme';
-import { useSounds } from '@/hooks/useSounds';
-import { useHaptics } from '@/hooks/useHaptics';
+import { useApi, ngn } from '@/lib/useApi';
 
-const LINKS = [
-  { href: '/dashboard/earnings', label: 'Earnings', icon: '💰' },
-  { href: '/dashboard/payouts', label: 'Payouts', icon: '🏦' },
-  { href: '/dashboard/verify', label: 'Verify KYC', icon: '✅' },
-  { href: '/onboarding', label: 'Onboarding', icon: '🚀' },
-  { href: '/compose-moment', label: 'New Moment', icon: '✨' },
-];
-
-export default function DashboardScreen() {
+export default function Studio() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { click } = useSounds();
-  const { impact } = useHaptics();
+  const me = useApi<any>('/api/auth/me');
+  const earn = useApi<any>('/api/favorites/me/earnings');
+  const studio = useApi<any>('/api/favorites/me/studio'); // TODO(api): fans, views, to-do items
 
-  const [me, setMe] = useState<any>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const token = getToken();
-    if (!token) {
-      setError('Log in as a Favorite to access the dashboard');
-      setLoading(false);
-      return;
-    }
-
-    api<{ user: any }>('/api/auth/me', { token })
-      .then((r) => setMe(r.user))
-      .catch((e) => setError(e.message || 'Failed to load profile'))
-      .finally(() => setLoading(false));
-  }, []);
+  const user = me.data?.user || me.data;
+  const bal = earn.data?.balance;
+  const s = studio.data || {};
+  const reload = () => { me.reload(); earn.reload(); studio.reload(); };
+  const todo: { id: string; title: string; trail: string; done?: boolean; href?: string }[] = s.todo ?? [
+    { id: 'verify', title: 'Verify your identity to cash out', trail: user?.favoriteProfile?.verificationStatus === 'VERIFIED' ? 'Done' : 'Open', done: user?.favoriteProfile?.verificationStatus === 'VERIFIED', href: '/dashboard/verify' },
+    { id: 'post', title: 'Post a Moment this week', trail: '', href: '/new-post' },
+  ];
 
   return (
-    <SwipeBack>
-      <Screen>
-        <Text style={[styles.h1, { color: colors.text }]}>Dashboard</Text>
-        <Text style={[styles.subtitle, { color: colors.muted }]}>
-          Manage your creator tools and earnings.
-        </Text>
-
-        {error ? (
-          <GlassCard style={{ marginBottom: spacing.md }}>
-            <Text style={{ color: colors.danger, fontWeight: '600', textAlign: 'center' }}>
-              {error}
-            </Text>
-          </GlassCard>
-        ) : null}
-
-        {/* Profile summary */}
-        {me && (
-          <GlassCard style={{ marginBottom: spacing.md }}>
-            <View style={styles.profileRow}>
-              <Avatar name={me.displayName || me.handle} size={52} ring />
-              <View style={{ flex: 1, marginLeft: 14 }}>
-                <Text style={[styles.displayName, { color: colors.text }]}>
-                  {me.displayName}
-                </Text>
-                <Text style={{ color: colors.muted, fontSize: 14 }}>
-                  @{me.handle}
-                </Text>
-              </View>
+    <Page title="Favorite studio" hideBack right={<Pressable onPress={() => router.push('/notifications' as any)} hitSlop={10} accessibilityLabel="Notifications"><Ionicons name="notifications-outline" size={22} color={colors.text} /></Pressable>} onRefresh={reload} refreshing={earn.loading}>
+      {me.loading && !user ? <Loading /> : me.error && !user ? <Failed message={me.error} onRetry={reload} /> : (
+        <>
+          <LinearGradient colors={[...colors.gradient] as [string, string]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 24, padding: 18, marginTop: 6 }}>
+            <Text style={{ color: colors.onPrimary, opacity: 0.8, fontSize: 13, fontWeight: '600' }}>Available to cash out</Text>
+            <Text style={{ color: colors.onPrimary, fontSize: 36, fontWeight: '900', letterSpacing: -1, marginTop: 2 }}>{ngn(bal?.availableNgn ?? bal?.available)}</Text>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              {[['Cash out', '/dashboard/cashout'], ['Statement', '/dashboard/statement']].map(([l, h]) => (
+                <Pressable key={l} onPress={() => router.push(h as any)} accessibilityRole="button" style={{ flex: 1, height: 44, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.28)', alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: colors.onPrimary, fontSize: 15, fontWeight: '800' }}>{l}</Text>
+                </Pressable>
+              ))}
             </View>
+            {bal?.pending ? <Text style={{ color: colors.onPrimary, opacity: 0.75, fontSize: 12.5, marginTop: 10 }}>Pending {ngn(bal.pendingNgn ?? bal.pending)}{s.clearsIn ? ` · Clears in ${s.clearsIn}` : ''}</Text> : null}
+          </LinearGradient>
 
-            <View
-              style={[
-                styles.balanceBox,
-                { backgroundColor: colors.primaryMuted },
-              ]}
-            >
-              <Text style={{ color: colors.muted, fontSize: 12, fontWeight: '600' }}>
-                Gift Points
-              </Text>
-              <Text style={[styles.balance, { color: colors.primary }]}>
-                {String(me.favoriteProfile?.giftPointsBalance ?? '—')}
-              </Text>
-            </View>
-          </GlassCard>
-        )}
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+            <Tile label="Fans" value={s.fans != null ? String(s.fans) : '—'} delta={s.fansDelta} />
+            <Tile label="Moment views" value={s.views != null ? String(s.views) : '—'} delta={s.viewsDelta} />
+          </View>
 
-        {/* Quick links */}
-        {!error && (
-          <GlassCard padded={false}>
-            <SectionHeader
-              title="Quick actions"
-              style={{ paddingHorizontal: 16, paddingTop: 14 }}
-            />
-
-            {LINKS.map((link, index) => (
-              <Pressable
-                key={link.href}
-                onPress={() => {
-                  click();
-                  impact('light');
-                  router.push(link.href as any);
-                }}
-                style={({ pressed }) => [
-                  styles.row,
-                  {
-                    borderBottomWidth: index < LINKS.length - 1 ? StyleSheet.hairlineWidth : 0,
-                    borderBottomColor: colors.border,
-                    backgroundColor: pressed ? colors.surfaceHover : 'transparent',
-                  },
-                ]}
-              >
-                <Text style={{ fontSize: 18, marginRight: 12 }}>{link.icon}</Text>
-                <Text style={[styles.linkLabel, { color: colors.text }]}>
-                  {link.label}
-                </Text>
-                <Text style={{ color: colors.primary, fontSize: 18 }}>›</Text>
-              </Pressable>
+          <Cap>Today</Cap>
+          <Group>
+            {todo.map((t, i) => (
+              <Row key={t.id} title={t.title} value={t.trail} last={i === todo.length - 1} onPress={t.href ? () => router.push(t.href as any) : undefined}
+                right={t.done ? <Ionicons name="checkmark-circle" size={22} color={colors.teal} /> : undefined} />
             ))}
-          </GlassCard>
-        )}
+          </Group>
 
-        {loading && !me && !error && (
-          <Text style={{ color: colors.muted, textAlign: 'center', marginTop: 24 }}>
-            Loading…
-          </Text>
-        )}
-      </Screen>
-    </SwipeBack>
+          <Cap>Manage</Cap>
+          <Group>
+            <Row icon="create-outline" title="Edit page" onPress={() => router.push('/dashboard/edit-page' as any)} />
+            <Row icon="gift-outline" title="Gifts and thank-yous" onPress={() => router.push('/dashboard/gifts' as any)} />
+            <Row icon="stats-chart-outline" title="Insights" onPress={() => router.push('/dashboard/insights' as any)} />
+            <Row icon="people-outline" title="Supporters" onPress={() => router.push('/dashboard/supporters' as any)} />
+            <Row icon="radio-outline" title="Go live" onPress={() => router.push('/live/setup' as any)} />
+            <Row icon="receipt-outline" title="Requests and orders" onPress={() => router.push('/dashboard/requests' as any)} />
+            <Row icon="ribbon-outline" title="Fan Club tiers" onPress={() => router.push('/dashboard/fan-club' as any)} />
+            <Row icon="shield-checkmark-outline" title="Moderation" onPress={() => router.push('/dashboard/moderation' as any)} />
+            <Row icon="card-outline" title="Payout account" onPress={() => router.push('/dashboard/payouts' as any)} last />
+          </Group>
+          <View style={{ marginTop: 14 }}><Note>Gifts never change your rank. Rankings use activity and community.</Note></View>
+        </>
+      )}
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  h1: {
-    ...typo.h1,
-    marginTop: spacing.sm,
-    marginBottom: 6,
-  },
-  subtitle: {
-    ...typo.body,
-    marginBottom: spacing.lg,
-    lineHeight: 21,
-  },
-  profileRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  displayName: {
-    fontWeight: '700',
-    fontSize: 17,
-    marginBottom: 2,
-  },
-  balanceBox: {
-    borderRadius: radii.md,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    alignItems: 'flex-start',
-  },
-  balance: {
-    fontWeight: '800',
-    fontSize: 22,
-    marginTop: 2,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  linkLabel: {
-    flex: 1,
-    fontWeight: '600',
-    fontSize: 15,
-  },
-});

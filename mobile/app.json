@@ -4,19 +4,15 @@
     "slug": "rally",
     "scheme": "rally",
     "version": "1.0.0",
-    "newArchEnabled": true,
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0C0D12"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.rally.mobile",
-      "associatedDomains": ["applinks:rally.app"]
+      "associatedDomains": [
+        "applinks:rally.app"
+      ]
     },
     "android": {
       "adaptiveIcon": {
@@ -29,15 +25,33 @@
           "action": "VIEW",
           "autoVerify": true,
           "data": [
-            { "scheme": "https", "host": "rally.app", "pathPrefix": "/f" },
-            { "scheme": "rally", "host": "*" }
+            {
+              "scheme": "https",
+              "host": "rally.app",
+              "pathPrefix": "/f"
+            },
+            {
+              "scheme": "rally",
+              "host": "*"
+            }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0C0D12"
+        }
+      ],
       [
         "expo-image-picker",
         {
@@ -46,7 +60,9 @@
         }
       ],
       "expo-local-authentication",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-video",
+      "expo-sharing"
     ]
   }
 }

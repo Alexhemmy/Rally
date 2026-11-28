@@ -1,217 +1,98 @@
-/** Fan Clubs
- * Manage your monthly memberships with Favorites.
- * Cancel or pause anytime — no dark patterns.
- */
-import { useCallback, useEffect, useState } from 'react';
-import { Text, StyleSheet, View } from 'react-native';
-import { Screen } from '@/components/Screen';
-import { GradientButton, GlassCard, SectionHeader, EmptyState } from '@/components/ui';
-import { SwipeBack } from '@/components/SwipeBack';
+/** Fan club tiers - Rally design (screen 25). With ?handle= it shows that club's tiers; otherwise your memberships. */
+import { useEffect, useState } from 'react';
+import { Alert, Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as Linking from 'expo-linking';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Page, Footer, Loading, Failed, Note } from '@/components/studio/Kit';
+import { Initials } from '@/components/studio/Kit2';
+import { Pill } from '@/components/studio/Kit3';
+import { MembershipList } from '@/components/MembershipList';
+import { EmptyState } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
 import { api } from '@/lib/api';
-import { spacing, radii, type as typo } from '@/constants/theme';
-import { useHaptics } from '@/hooks/useHaptics';
+import { useApi, ngn } from '@/lib/useApi';
 
-type Tier = {
-  id: string;
-  name: string;
-  priceCents: number;
-  currency: string;
-  perks: string[];
-};
+type Pay = 'naira' | 'tokens';
 
-type Subscription = {
-  id: string;
-  status: string;
-  currentPeriodEnd: string;
-  tier: Tier | null;
-};
-
-export default function FanClubsScreen() {
+function Tiers({ handle }: { handle: string }) {
   const { colors } = useTheme();
-  const { impact } = useHaptics();
+  const router = useRouter();
+  const q = useApi<any>(`/api/favorites/${handle}/fan-club`); // TODO(api): { displayName, memberCount, tiers:[{id,name,priceNgn,priceTokens?,perks,popular?}] }
+  const tiers: any[] = q.data?.tiers || [];
+  const [sel, setSel] = useState<string | null>(null);
+  const [pay, setPay] = useState<Pay>('naira');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!sel && tiers.length) setSel((tiers.find((t) => t.popular) || tiers[0]).id); }, [tiers.length]);
+  const t = tiers.find((x) => x.id === sel);
+  const tokensOk = t?.priceTokens != null;
+  const price = t ? (pay === 'tokens' && tokensOk ? `${Number(t.priceTokens).toLocaleString()} Tokens` : ngn(t.priceNgn)) : '';
+  const name = q.data?.displayName || handle;
 
-  const [subs, setSubs] = useState<Subscription[]>([]);
-  const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [actingId, setActingId] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setRefreshing(true);
+  async function join() {
+    setBusy(true);
     try {
-      const r = await api<{ subscriptions: Subscription[] }>('/api/subscriptions/me');
-      setSubs(r.subscriptions || []);
-    } catch {
-      // offline
-    } finally {
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  async function act(id: string, action: 'cancel' | 'pause' | 'resume') {
-    setActingId(id);
-    setMsg(null);
-    impact('medium');
-
-    try {
-      await api('/api/subscriptions/' + id + '/' + action, { method: 'POST' });
-      await load();
-      setMsg({
-        type: 'success',
-        text: action === 'cancel' ? 'Membership cancelled' : 'Membership updated',
-      });
-      impact('success');
-    } catch (e: any) {
-      setMsg({ type: 'error', text: e.message || 'Action failed' });
-    } finally {
-      setActingId(null);
-    }
+      // Existing endpoint. TODO(api): payWith is assumed.
+      const r = await api<any>('/api/subscriptions', { method: 'POST', body: JSON.stringify({ favoriteHandle: handle, tierId: sel, payWith: pay }) });
+      if (r?.checkout?.authorizationUrl) await Linking.openURL(r.checkout.authorizationUrl);
+      else router.replace({ pathname: '/payment-result', params: { status: 'confirmed', kind: 'membership', title: `You joined ${t?.name || 'the club'}`, ref: r?.subscription?.id || '' } } as any);
+    } catch (e: any) { Alert.alert('Join', e.message || 'Could not join.'); } finally { setBusy(false); }
   }
 
   return (
-    <SwipeBack>
-      <Screen refreshing={refreshing} onRefresh={load}>
-        {/* Header */}
-        <Text style={[styles.h1, { color: colors.text }]}>Fan Clubs</Text>
-        <Text style={[styles.subtitle, { color: colors.muted }]}>
-          Join a Favorite's monthly fan club. Cancel anytime — no dark patterns.
-        </Text>
-
-        {/* Feedback */}
-        {msg && (
-          <View
-            style={[
-              styles.badge,
-              {
-                backgroundColor:
-                  msg.type === 'success'
-                    ? colors.success + '18'
-                    : colors.danger + '18',
-              },
-            ]}
-          >
-            <Text
-              style={{
-                color: msg.type === 'success' ? colors.success : colors.danger,
-                fontWeight: '700',
-                fontSize: 13,
-              }}
-            >
-              {msg.text}
-            </Text>
+    <Page title="" footer={<Footer label={t ? `Join ${t.name} · ${price} / month` : 'Join'} onPress={join} loading={busy} disabled={!t || (pay === 'tokens' && !tokensOk)} />}>
+      {q.loading && !q.data ? <Loading /> : q.error && !q.data ? <Failed message={q.error} onRetry={q.reload} /> : (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 10 }}>
+            <Initials name={name} size={64} />
+            <View style={{ flex: 1 }}>
+              <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 24, fontWeight: '900', letterSpacing: -0.4 }}>{`${name}'s Club`.replace(/'s Club's Club/, "'s Club")}</Text>
+              {q.data?.memberCount != null && <Text style={{ color: colors.mute, fontSize: 14.5 }}>Fan club · {Number(q.data.memberCount).toLocaleString()} members</Text>}
+            </View>
           </View>
-        )}
-
-        {/* Tip */}
-        <GlassCard style={{ marginBottom: spacing.md }}>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>Tip</Text>
-          <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>
-            Browse tiers from any Favorite's profile page, then join here or on the web.
-          </Text>
-        </GlassCard>
-
-        {/* My Subscriptions */}
-        <GlassCard>
-          <SectionHeader title="My memberships" />
-
-          {subs.length === 0 ? (
-            <EmptyState
-              icon="people-outline"
-              title="No memberships yet"
-              body="Support a Favorite by joining their fan club."
-            />
-          ) : (
-            <View style={{ gap: 16, marginTop: 4 }}>
-              {subs.map((sub) => (
-                <View
-                  key={sub.id}
-                  style={[
-                    styles.subCard,
-                    {
-                      backgroundColor: colors.bg,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.tierName, { color: colors.text }]}>
-                      {sub.tier?.name ?? 'Membership'}
-                    </Text>
-                    <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }}>
-                      {sub.status.charAt(0).toUpperCase() + sub.status.slice(1)}
-                      {' · '}
-                      Renews {new Date(sub.currentPeriodEnd).toLocaleDateString()}
-                    </Text>
-                  </View>
-
-                  <View style={styles.actions}>
-                    <GradientButton
-                      label={sub.status === 'paused' ? 'Resume' : 'Pause'}
-                      size="sm"
-                      variant="ghost"
-                      disabled={actingId === sub.id}
-                      onPress={() => act(sub.id, sub.status === 'paused' ? 'resume' : 'pause')}
-                    />
-                    {sub.status !== 'cancelled' && (
-                      <GradientButton
-                        label="Cancel"
-                        size="sm"
-                        variant="ghost"
-                        disabled={actingId === sub.id}
-                        onPress={() => act(sub.id, 'cancel')}
-                      />
-                    )}
-                  </View>
-                </View>
-              ))}
+          <Text style={{ color: colors.mute, fontSize: 15.5, lineHeight: 22, marginVertical: 14 }}>Pick a tier. Cancel or pause any time. Perks never change giveaway odds.</Text>
+          {tiers.length === 0 ? <EmptyState icon="ribbon-outline" title="No tiers yet" body="This club has not set up tiers." /> : (
+            <View style={{ gap: 12 }} accessibilityRole="radiogroup">
+              {tiers.map((x) => {
+                const on = x.id === sel;
+                return (
+                  <Pressable key={x.id} onPress={() => setSel(x.id)} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${x.name}, ${ngn(x.priceNgn)} per month`}
+                    style={{ padding: 18, borderRadius: 20, borderWidth: on ? 1.5 : 1, borderColor: on ? colors.gold : colors.line, backgroundColor: on ? colors.gold + '14' : colors.panel }}>
+                    {!!x.popular && <View style={{ position: 'absolute', top: -11, right: 16, paddingHorizontal: 10, height: 22, borderRadius: 8, backgroundColor: colors.gold, justifyContent: 'center' }}><Text style={{ color: colors.onPrimary, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>MOST CHOSEN</Text></View>}
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                      <Text style={{ color: colors.text, fontSize: 19, fontWeight: '800' }}>{x.name}</Text>
+                      <Text style={{ color: colors.text, fontSize: 17, fontWeight: '800' }}>{ngn(x.priceNgn)}<Text style={{ color: colors.mute, fontSize: 14, fontWeight: '600' }}> / month</Text></Text>
+                    </View>
+                    {(x.perks || []).map((p: string) => (
+                      <View key={p} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginTop: 8 }}>
+                        <Ionicons name="checkmark" size={17} color={colors.teal} /><Text style={{ flex: 1, color: colors.mute, fontSize: 15 }}>{p}</Text>
+                      </View>
+                    ))}
+                  </Pressable>
+                );
+              })}
             </View>
           )}
-        </GlassCard>
-      </Screen>
-    </SwipeBack>
+          {tiers.length > 0 && (
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <Pill label="Pay in naira" active={pay === 'naira'} onPress={() => setPay('naira')} />
+              <Pill label="Pay with Tokens" active={pay === 'tokens'} disabled={!tokensOk} onPress={() => setPay('tokens')} />
+            </View>
+          )}
+          <View style={{ marginTop: 14 }}><Note icon="calendar-outline" tone="mute">Renews monthly. Cancel any time and your perks last until the period ends. Spending never affects rankings.</Note></View>
+        </>
+      )}
+    </Page>
   );
 }
 
-const styles = StyleSheet.create({
-  h1: {
-    ...typo.h1,
-    marginTop: spacing.sm,
-    marginBottom: 6,
-  },
-  subtitle: {
-    ...typo.body,
-    marginBottom: spacing.lg,
-    lineHeight: 21,
-  },
-  badge: {
-    borderRadius: radii.md,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginBottom: spacing.md,
-  },
-  cardTitle: {
-    fontWeight: '800',
-    fontSize: 15,
-    marginBottom: 4,
-  },
-  subCard: {
-    borderWidth: 1,
-    borderRadius: radii.md,
-    padding: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  tierName: {
-    fontWeight: '800',
-    fontSize: 15,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-});
+export default function Subscriptions() {
+  const { handle } = useLocalSearchParams<{ handle?: string }>();
+  if (handle) return <Tiers handle={String(handle)} />;
+  return (
+    <Page title="Fan Clubs">
+      <Text style={{ color: 'transparent', height: 0 }}>{''}</Text>
+      <MembershipList />
+    </Page>
+  );
+}

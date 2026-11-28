@@ -1,204 +1,52 @@
-/** Compare Favorites (mock 31) - side-by-side, same-field only.
- * Real data: GET /api/favorites/:handle per handle (supporter count).
- * Honest deviations: the backend has no compare endpoint yet, so only
- * supporter counts are real today; 30-day growth, repeat fans,
- * retention, moment engagement, fan poll and countries arrive with the
- * analytics backend, and Rally Scores come from the scoring service.
- * Money is never shown or ranked.
- */
-import { useCallback, useEffect, useState } from 'react';
-import { Text, StyleSheet, View, Pressable, ScrollView, ActivityIndicator, Share } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Screen } from '@/components/Screen';
+/** Compare Favorites - mockup 24. Same-field Favorites only; money is never shown or ranked. ?handles=a,b,c */
+import { useState } from 'react';
+import { Share, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { Page, Pills, Cap, Loading, Failed, Note } from '@/components/studio/Kit';
+import { Initials } from '@/components/studio/Kit2';
+import { EmptyState, GradientButton } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
-import { useHaptics } from '@/hooks/useHaptics';
-import { spacing, radii } from '@/constants/theme';
-import { api } from '@/lib/api';
+import { useApi } from '@/lib/useApi';
 
-const GOLD = '#FFB429';
-const TEAL = '#33D6B5';
-
-const GRADS: [string, string][] = [
-  ['#F59E0B', '#F0663F'],
-  ['#22D3EE', '#0EA5E9'],
-  ['#EC4899', '#A21CAF'],
-];
-
-type Fav = { handle: string; name: string; supporters: number };
-
-function compact(n: number): string {
-  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-  return String(n);
-}
-
-function initials(name: string): string {
-  return name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-}
-
-export default function CompareScreen() {
+type Row = { key: string; label: string; values: (string | number | null)[]; best?: number };
+export default function Compare() {
   const { colors } = useTheme();
-  const router = useRouter();
-  const { handles } = useLocalSearchParams<{ handles: string }>();
-  const { impact } = useHaptics();
-
-  const [favs, setFavs] = useState<Fav[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const list = String(handles || '').split(',').map((h) => h.trim()).filter(Boolean);
-
-  const load = useCallback(async () => {
-    const out: Fav[] = [];
-    for (const h of list) {
-      try {
-        const r = await api<any>('/api/favorites/' + h, { skipAuth: true });
-        const f = r.favorite || {};
-        out.push({ handle: h, name: f.displayName || f.handle || h, supporters: Number(f.supporterCount || 0) });
-      } catch { /* skip */ }
-    }
-    setFavs(out);
-    setLoading(false);
-  }, [handles]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const max = Math.max(1, ...favs.map((f) => f.supporters));
-
-  async function share() {
-    impact('light');
-    const line = favs.map((f) => f.name + ': ' + compact(f.supporters) + ' supporters').join(' \u00b7 ');
-    try {
-      await Share.share({ message: 'Rally comparison - ' + line + '. Money is never shown or ranked.' });
-    } catch { /* dismissed */ }
-  }
-
+  const { handles } = useLocalSearchParams<{ handles?: string }>();
+  const [days, setDays] = useState<'30' | '90'>('30');
+  // TODO(api): { field, region, updatedAt, favorites:[{handle,name}], rows:[{key,label,values[],best}], score:[{handle,name,score}] } (no money rows allowed)
+  const q = useApi<any>(`/api/rankings/compare?handles=${encodeURIComponent(handles || '')}&days=${days}`);
+  const d = q.data || {}; const favs: any[] = d.favorites || []; const rows: Row[] = d.rows || []; const score: any[] = d.score || [];
+  const share = () => Share.share({ message: `Rally comparison: ${favs.map((f) => f.name).join(' vs ')} (${d.field || ''}, ${days} days).` }).catch(() => {});
   return (
-    <Screen>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Back">
-          <Ionicons name="chevron-back" size={26} color={colors.text} />
-        </Pressable>
-        <Text style={[styles.h1, { color: colors.text }]}>Compare</Text>
-        <View style={{ width: 26 }} />
+    <Page title="Compare" onRefresh={q.reload} refreshing={q.loading}
+      footer={<View style={{ paddingTop: 10, paddingBottom: 8 }}><GradientButton label="Share comparison card" icon="share-outline" variant="secondary" fullWidth disabled={!favs.length} onPress={share} /></View>}>
+      <View style={{ marginVertical: 12 }}>
+        <Pills value={days} onChange={setDays} options={[{ value: '30', label: '30 days' }, { value: '90', label: '90 days' }]} />
       </View>
-
-      {/* Scope chips */}
-      <View style={styles.scopeRow}>
-        <View style={[styles.scopeChip, { borderColor: GOLD }]}>
-          <Text style={{ color: GOLD, fontWeight: '800', fontSize: 14 }}>Same field</Text>
+      {!!d.field && <Text style={{ color: colors.gold, fontWeight: '800', marginBottom: 8 }}>{d.field}{d.region ? ` · ${d.region}` : ''}</Text>}
+      {q.loading && !q.data ? <Loading /> : q.error ? <Failed message={q.error} onRetry={q.reload} /> : !favs.length ? <EmptyState icon="swap-horizontal-outline" title="Pick Favorites to compare" body="Choose two or three Favorites in the same field and we will line them up." /> : (<>
+        <View style={{ flexDirection: 'row', marginTop: 6 }}>
+          <View style={{ width: 96 }} />
+          {favs.map((f) => <View key={f.handle} style={{ flex: 1, alignItems: 'center', gap: 6 }}><Initials name={f.name} size={56} /><Text numberOfLines={1} style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>{f.name}</Text></View>)}
         </View>
-        <View style={[styles.scopeChip, { backgroundColor: colors.surfaceElevated, borderColor: 'transparent' }]}>
-          <Text style={{ color: colors.muted, fontWeight: '800', fontSize: 14 }}>30 days</Text>
+        <View style={{ marginTop: 8 }}>
+          {rows.map((r) => (
+            <View key={r.key} accessible accessibilityLabel={`${r.label}: ${favs.map((f, i) => `${f.name} ${r.values[i] ?? 'no data'}`).join(', ')}`} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+              <Text style={{ width: 96, color: colors.mute, fontSize: 14.5, fontWeight: '600' }}>{r.label}</Text>
+              {favs.map((f, i) => <Text key={f.handle} style={{ flex: 1, textAlign: 'center', color: r.best === i ? colors.gold : colors.text, fontSize: 18, fontWeight: '800' }}>{r.values[i] ?? '—'}</Text>)}
+            </View>))}
         </View>
-        <View style={[styles.scopeChip, { backgroundColor: colors.surfaceElevated, borderColor: 'transparent' }]}>
-          <Text style={{ color: colors.muted, fontWeight: '800', fontSize: 14 }}>90 days</Text>
-        </View>
-      </View>
-
-      {loading ? <ActivityIndicator color={GOLD} style={{ marginTop: 30 }} /> : null}
-
-      {!loading && favs.length === 0 ? (
-        <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 21 }}>
-          Pass handles to compare, e.g. from a ranking page. Only same-field Favorites can be compared.
-        </Text>
-      ) : null}
-
-      {favs.length > 0 ? (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-          {/* Avatars row */}
-          <View style={styles.avatarsRow}>
-            {favs.map((f, i) => (
-              <View key={f.handle} style={styles.avatarCol}>
-                <LinearGradient colors={GRADS[i % GRADS.length]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatar}>
-                  <Text style={{ color: '#fff', fontWeight: '900', fontSize: 20 }}>{initials(f.name)}</Text>
-                </LinearGradient>
-                <Text style={{ color: colors.text, fontWeight: '800', fontSize: 14, marginTop: 8 }} numberOfLines={1}>
-                  {f.name}
-                </Text>
-              </View>
-            ))}
-          </View>
-
-          {/* Supporters row (real) */}
-          <View style={styles.metricRow}>
-            <Text style={[styles.metricLabel, { color: colors.muted }]}>Supporters</Text>
-            {favs.map((f, i) => (
-              <Text key={f.handle} style={[styles.metricValue, { color: i === 0 ? GOLD : colors.text, flex: 1, textAlign: 'center' }]}>
-                {compact(f.supporters)}
-              </Text>
-            ))}
-          </View>
-
-          {/* Rally-style bars (share of supporters) */}
-          <Text style={[styles.section, { color: colors.muted }]}>SUPPORTER SHARE</Text>
-          {favs.map((f, i) => (
-            <View key={f.handle} style={styles.barRow}>
-              <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15, width: 90 }} numberOfLines={1}>{f.name}</Text>
-              <View style={[styles.barTrack, { backgroundColor: colors.border }]}>
-                <View style={[styles.barFill, { width: Math.round((f.supporters / max) * 100) + '%', backgroundColor: GRADS[i % GRADS.length][0] }]} />
-              </View>
-              <Text style={{ color: colors.text, fontWeight: '900', fontSize: 15, width: 44, textAlign: 'right' }}>
-                {Math.round((f.supporters / max) * 100)}
-              </Text>
-            </View>
-          ))}
-
-          {/* Fairness note */}
-          <View style={[styles.note, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
-            <Ionicons name="shield-checkmark-outline" size={16} color={TEAL} />
-            <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20, flex: 1 }}>
-              Updated from live supporter counts. Money is never shown or ranked, and only same-field Favorites can be compared. Growth, retention and fan-poll metrics arrive with the analytics backend.
-            </Text>
-          </View>
-
-          {/* Share */}
-          <Pressable onPress={share} style={[styles.shareBtn, { backgroundColor: colors.surfaceElevated }]} accessibilityLabel="Share comparison card">
-            <Ionicons name="share-social-outline" size={20} color={colors.text} />
-            <Text style={{ color: colors.text, fontWeight: '900', fontSize: 16, marginLeft: 10 }}>Share comparison card</Text>
-          </Pressable>
-        </ScrollView>
-      ) : null}
-    </Screen>
+        {!!score.length && (<>
+          <Cap>Rally score</Cap>
+          {score.map((s) => (
+            <View key={s.handle} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 36 }}>
+              <Text numberOfLines={1} style={{ width: 80, color: colors.text, fontWeight: '800', fontSize: 15 }}>{String(s.name).split(' ')[0]}</Text>
+              <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: s.score }} style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: colors.panel2, overflow: 'hidden' }}><View style={{ width: `${Math.min(100, Math.max(0, s.score))}%`, height: 10, backgroundColor: colors.gold }} /></View>
+              <Text style={{ width: 30, textAlign: 'right', color: colors.text, fontWeight: '800' }}>{s.score}</Text>
+            </View>))}
+        </>)}
+        <Note>{d.updatedAt ? `Updated ${new Date(d.updatedAt).toLocaleString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false, day: 'numeric', month: 'short' })}. ` : ''}Money is never shown or ranked. Only same-field Favorites can be compared.</Note>
+      </>)}
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: spacing.md },
-  h1: { fontSize: 20, fontWeight: '900', flex: 1, textAlign: 'center' },
-  scopeRow: { flexDirection: 'row', gap: 10, marginBottom: spacing.md },
-  scopeChip: { borderWidth: 1.5, borderRadius: radii.full, paddingHorizontal: 18, paddingVertical: 10 },
-  avatarsRow: { flexDirection: 'row', justifyContent: 'space-around', marginTop: spacing.sm, marginBottom: spacing.md },
-  avatarCol: { alignItems: 'center', flex: 1 },
-  avatar: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
-  metricRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-  },
-  metricLabel: { fontSize: 15, width: 110 },
-  metricValue: { fontWeight: '900', fontSize: 17 },
-  section: { fontSize: 13, fontWeight: '900', letterSpacing: 1, marginTop: spacing.lg, marginBottom: 10 },
-  barRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
-  barTrack: { flex: 1, height: 10, borderRadius: 5, overflow: 'hidden' },
-  barFill: { height: 10, borderRadius: 5 },
-  note: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    borderWidth: 1,
-    borderRadius: radii.lg,
-    padding: 14,
-    marginTop: spacing.md,
-  },
-  shareBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.lg,
-    paddingVertical: 18,
-    marginTop: spacing.md,
-  },
-});

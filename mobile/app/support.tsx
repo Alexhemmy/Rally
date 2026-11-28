@@ -3,11 +3,10 @@
  * Clean, friendly, and ready for real submission later.
  */
 import { useState } from 'react';
-import { Text, TextInput, StyleSheet, View } from 'react-native';
-import { Screen } from '@/components/Screen';
-import { GradientButton, GlassCard } from '@/components/ui';
+import { Text, TextInput } from 'react-native';
+import { Stack } from 'expo-router';
+import { Page, Footer } from '@/components/studio/Kit';
 import { useTheme } from '@/components/ThemeProvider';
-import { spacing, radii, type as typo } from '@/constants/theme';
 import { useHaptics } from '@/hooks/useHaptics';
 
 export default function SupportScreen() {
@@ -24,7 +23,7 @@ export default function SupportScreen() {
     setSending(true);
     impact('medium');
 
-    // Simulate sending (replace with real API call later)
+    // TODO(api): POST /api/support { message }. Until it exists this only simulates sending.
     await new Promise((r) => setTimeout(r, 600));
 
     setSending(false);
@@ -37,87 +36,15 @@ export default function SupportScreen() {
   };
 
   return (
-    <Screen>
-      <Text style={[styles.h1, { color: colors.text }]}>Support</Text>
-      <Text style={[styles.subtitle, { color: colors.muted }]}>
-        Tell us what’s going on. We’re here to help.
-      </Text>
-
-      <GlassCard style={{ marginTop: spacing.sm }}>
-        <Text style={[styles.label, { color: colors.muted }]}>
-          Describe the issue
-        </Text>
-
-        <TextInput
-          style={[
-            styles.input,
-            {
-              backgroundColor: colors.bg,
-              borderColor: colors.border,
-              color: colors.text,
-            },
-          ]}
-          multiline
-          value={message}
-          onChangeText={setMessage}
-          placeholder="What happened? Steps to reproduce, screenshots, etc."
-          placeholderTextColor={colors.muted}
-          textAlignVertical="top"
-          maxLength={1200}
-        />
-
-        <View style={{ marginTop: spacing.md }}>
-          <GradientButton
-            label={sending ? 'Sending…' : sent ? 'Sent!' : 'Send message'}
-            onPress={handleSend}
-            loading={sending}
-            disabled={sending || !message.trim() || sent}
-            fullWidth
-            icon={sent ? 'checkmark-circle' : undefined}
-          />
-        </View>
-
-        {sent && (
-          <Text
-            style={{
-              marginTop: 12,
-              textAlign: 'center',
-              color: colors.success,
-              fontWeight: '600',
-              fontSize: 13,
-            }}
-          >
-            Thanks! We’ll get back to you soon.
-          </Text>
-        )}
-      </GlassCard>
-    </Screen>
+    <Page title="Support" footer={<Footer label={sent ? 'Sent' : 'Send message'} onPress={handleSend} loading={sending} disabled={sending || !message.trim() || sent} />}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <Text style={{ color: colors.mute, fontSize: 14.5, lineHeight: 21, marginTop: 6, marginBottom: 14 }}>Tell us what is going on. We are here to help.</Text>
+      <Text style={{ color: colors.mute, fontSize: 13, fontWeight: '600', marginBottom: 8 }}>Describe the issue</Text>
+      <TextInput
+        style={{ backgroundColor: colors.panel, borderColor: colors.line, borderWidth: 1, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 14, minHeight: 150, fontSize: 15.5, lineHeight: 22, color: colors.text }}
+        multiline value={message} onChangeText={setMessage} accessibilityLabel="Describe the issue"
+        placeholder="What happened? Steps to reproduce, screenshots, etc." placeholderTextColor={colors.dim} textAlignVertical="top" maxLength={1200} />
+      {sent && <Text accessibilityRole="alert" style={{ marginTop: 12, textAlign: 'center', color: colors.teal, fontWeight: '700', fontSize: 14 }}>Thanks! We will get back to you soon.</Text>}
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  h1: {
-    ...typo.h1,
-    marginTop: spacing.sm,
-    marginBottom: 6,
-  },
-  subtitle: {
-    ...typo.body,
-    marginBottom: spacing.lg,
-    lineHeight: 21,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 8,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: radii.md,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 130,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-});

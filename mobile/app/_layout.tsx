@@ -2,57 +2,24 @@
  * App-wide providers + themed navigation stack.
  * Fully driven by the Ink & Frost design system.
  */
-import React from 'react';
-import { Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from '@/components/ThemeProvider';
 import { SessionProvider } from '@/components/SessionProvider';
+import { useApplyMotionPrefs } from '@/lib/motionPrefs';
+import { onApiEvent } from '@/lib/apiEvents';
 import { BiometricGate } from '@/components/BiometricGate';
-import { useFonts } from 'expo-font';
-import {
-  Inter_400Regular,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  Inter_800ExtraBold,
-  Inter_900Black,
-} from '@expo-google-fonts/inter';
-
-// Global safety net: a screen crash shows what went wrong with a Retry,
-// instead of closing the app or hanging on the splash (UX guide: Error state).
-class RootErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  { error: Error | null }
-> {
-  state = { error: null as Error | null };
-
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-
-  render() {
-    if (this.state.error) {
-      return (
-        <View style={{ flex: 1, backgroundColor: '#0C0D12', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 }}>
-          <Ionicons name={'warning-outline'} size={40} color={'#FFB429'} />
-          <Text style={{ color: '#F4F2EE', fontSize: 19, fontWeight: '800', textAlign: 'center' }}>Something went wrong</Text>
-          <Text style={{ color: '#9CA1B4', fontSize: 13.5, textAlign: 'center' }}>
-            {String(this.state.error && this.state.error.message ? this.state.error.message : 'An unexpected error occurred.')}
-          </Text>
-          <Text
-            onPress={() => this.setState({ error: null })}
-            style={{ color: '#FFB429', fontWeight: '800', fontSize: 15, paddingVertical: 10, paddingHorizontal: 24 }}
-          >
-            Try again
-          </Text>
-        </View>
-      );
-    }
-    return this.props.children;
-  }
-}
 
 function RootStack() {
+  const router = useRouter();
+  useEffect(() => onApiEvent((e) => {
+    if (e.type === 'session-ended') router.push('/session-ended' as any);
+    else if (e.type === 'slow-down') router.push({ pathname: '/slow-down', params: { minutes: String(e.minutes) } } as any);
+    else if (e.type === 'maintenance') router.replace({ pathname: '/maintenance', params: { back: e.back || '', status: e.status || '' } } as any);
+    else if (e.type === 'update-required') router.replace({ pathname: '/update-required', params: { url: e.url || '' } } as any);
+  }), [router]);
   const { colors, isDark } = useTheme();
 
   return (
@@ -62,13 +29,14 @@ function RootStack() {
       <Stack
         screenOptions={{
           headerStyle: {
-            backgroundColor: colors.surface,
+            backgroundColor: colors.ink,
           },
-          headerTintColor: colors.primary,
+          headerTintColor: colors.text,
+          headerTitleAlign: 'center',
           headerTitleStyle: {
             color: colors.text,
             fontWeight: '700',
-            fontSize: 17,
+            fontSize: 16,
           },
           headerShadowVisible: false,
           contentStyle: {
@@ -77,177 +45,215 @@ function RootStack() {
           animation: 'slide_from_right',
         }}
       >
+        {/* Entry and onboarding (full screen, own top bars) */}
+        <Stack.Screen name="index" options={{ headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="intro" options={{ headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="role" options={{ headerShown: false }} />
+
         {/* Tabs */}
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
 
-        {/* Onboarding entry */}
-        <Stack.Screen name="welcome" options={{ headerShown: false }} />
-        <Stack.Screen name="intro" options={{ headerShown: false }} />
-        <Stack.Screen name="how-use-rally" options={{ title: 'How will you use Rally?' }} />
-        <Stack.Screen name="signup" options={{ title: 'Create your account' }} />
-        <Stack.Screen name="verify-phone" options={{ title: 'Verify your phone' }} />
-        <Stack.Screen name="onboarding-preferences" options={{ title: 'Language and interests' }} />
-        <Stack.Screen name="terms-consent" options={{ title: 'Before you start' }} />
-        <Stack.Screen name="account-created" options={{ headerShown: false }} />
-        <Stack.Screen name="create-profile" options={{ title: 'Set up your profile' }} />
-        <Stack.Screen name="follow-favorites" options={{ title: 'Follow Favorites' }} />
-        <Stack.Screen name="spending-safety" options={{ title: 'Set a monthly limit' }} />
-        <Stack.Screen name="setup-notifications" options={{ title: 'Stay in the loop' }} />
-        <Stack.Screen name="safe-mode-welcome" options={{ title: 'Safe mode', headerShown: false }} />
-        <Stack.Screen name="all-set" options={{ headerShown: false }} />
-        <Stack.Screen name="post/[id]" options={{ title: 'Post' }} />
-        <Stack.Screen name="feed-settings" options={{ title: 'Feed and playback' }} />
-
-        {/* Favorite onboarding + studio */}
-        <Stack.Screen name="setup-specialty" options={{ title: 'Favorite setup' }} />
-        <Stack.Screen name="verify-identity" options={{ title: 'Verification' }} />
-        <Stack.Screen name="edit-page" options={{ title: 'Edit page' }} />
-        <Stack.Screen name="favorite-studio" options={{ headerShown: false }} />
-
-        {/* Money: gifts, payouts, statement, insights, supporters */}
-        <Stack.Screen name="gifts-settings" options={{ title: 'Gifts' }} />
-        <Stack.Screen name="payout-account" options={{ title: 'Payout account' }} />
-        <Stack.Screen name="payout-requested" options={{ headerShown: false }} />
-        <Stack.Screen name="statement" options={{ title: 'Statement' }} />
-        <Stack.Screen name="insights" options={{ title: 'Insights' }} />
-        <Stack.Screen name="supporters" options={{ title: 'Supporters' }} />
-
-        {/* Creator tools: live, requests, fan club, giveaways, community */}
-<Stack.Screen name="live/setup" options={{ title: 'Go live' }} />
-<Stack.Screen name="live/host" options={{ headerShown: false }} />
-<Stack.Screen name="live/summary" options={{ title: 'Live ended' }} />
-<Stack.Screen name="live/waiting" options={{ headerShown: false }} />
-<Stack.Screen name="live/ended" options={{ headerShown: false }} />
-<Stack.Screen name="live/scheduled" options={{ title: 'Scheduled' }} />
-<Stack.Screen name="requests" options={{ title: 'Requests' }} />
-<Stack.Screen name="fan-club" options={{ title: 'Fan Club' }} />
-<Stack.Screen name="giveaways/new" options={{ title: 'New giveaway' }} />
-<Stack.Screen name="giveaways/results" options={{ title: 'Results' }} />
-<Stack.Screen name="community-tools" options={{ title: 'Community tools' }} />
-<Stack.Screen name="rankings/creator" options={{ title: 'Rankings' }} />
-<Stack.Screen name="rally-score" options={{ title: 'Your Rally Score' }} />
-<Stack.Screen name="content-notice" options={{ title: 'Notice' }} />
-<Stack.Screen name="held-comments" options={{ title: 'Moderation' }} />
-        <Stack.Screen name="buy-tokens" options={{ title: 'Buy Tokens' }} />
-        <Stack.Screen name="pay" options={{ title: 'Pay' }} />
-        <Stack.Screen name="spending-limits" options={{ title: 'Spending limits' }} />
-        <Stack.Screen name="fan-club-join" options={{ headerShown: false }} />
-        <Stack.Screen name="store-front" options={{ title: 'Store' }} />
-        <Stack.Screen name="request-shoutout" options={{ title: 'Request' }} />
-        <Stack.Screen name="receipt" options={{ title: 'Receipt' }} />
-        <Stack.Screen name="refund" options={{ title: 'Refund' }} />
-        <Stack.Screen name="giveaways/detail" options={{ headerShown: false }} />
-        <Stack.Screen name="giveaways/entered" options={{ headerShown: false }} />
-        <Stack.Screen name="rivalries/[id]" options={{ headerShown: false }} />
-        <Stack.Screen name="rivalries/faceoff" options={{ headerShown: false }} />
-        <Stack.Screen name="rivalries/faceoff-new" options={{ headerShown: false }} />
-        <Stack.Screen name="rivalries/invite" options={{ headerShown: false }} />
-        <Stack.Screen name="rivalries/settings" options={{ headerShown: false }} />
-        <Stack.Screen name="rivalries/faceoff-result" options={{ headerShown: false }} />
-        <Stack.Screen name="rivalries/cooldown" options={{ headerShown: false }} />
-        <Stack.Screen name="rivalries/trophies" options={{ headerShown: false }} />
-        <Stack.Screen name="callout" options={{ headerShown: false }} />
-        <Stack.Screen name="age-check" options={{ headerShown: false }} />
-        <Stack.Screen name="guardian" options={{ headerShown: false }} />
-        <Stack.Screen name="guardian-waiting" options={{ headerShown: false }} />
-        <Stack.Screen name="safe-mode" options={{ headerShown: false }} />
-        <Stack.Screen name="higher-limit" options={{ title: 'Spending limit' }} />
-        <Stack.Screen name="break-prompt" options={{ headerShown: false, presentation: 'modal', animation: 'fade' }} />
-        <Stack.Screen name="parent-dashboard" options={{ title: 'Parent view' }} />
-        <Stack.Screen name="turning-18" options={{ headerShown: false }} />
-        <Stack.Screen name="my-profile" options={{ title: 'Profile' }} />
-        <Stack.Screen name="level-progress" options={{ title: 'Your level' }} />
-        <Stack.Screen name="saved" options={{ title: 'Saved' }} />
-        <Stack.Screen name="activity" options={{ title: 'Activity' }} />
-        <Stack.Screen name="account" options={{ title: 'Account' }} />
-        <Stack.Screen name="callout-card" options={{ headerShown: false }} />
-        <Stack.Screen name="compare" options={{ title: 'Compare' }} />
-
-        {/* Profile, battle and walls (mocks 33-40) */}
-        <Stack.Screen name="fandom-battle" options={{ headerShown: false }} />
-        <Stack.Screen name="supporter-wall" options={{ headerShown: false }} />
-        <Stack.Screen name="profile" options={{ headerShown: false }} />
-        <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
-
-        {/* Settings suite (mocks 41-48) */}
-        <Stack.Screen name="following" options={{ headerShown: false }} />
-        <Stack.Screen name="community-chat" options={{ headerShown: false }} />
-        <Stack.Screen name="notification-settings" options={{ headerShown: false }} />
-        <Stack.Screen name="privacy-safety" options={{ headerShown: false }} />
-        <Stack.Screen name="blocked-muted" options={{ headerShown: false }} />
-        <Stack.Screen name="language-region" options={{ headerShown: false }} />
-
-        {/* Data, teen protections and help (mocks 49-51) */}
-        <Stack.Screen name="teen-protections" options={{ headerShown: false }} />
-        <Stack.Screen name="your-data" options={{ headerShown: false }} />
-        <Stack.Screen name="help-center" options={{ headerShown: false }} />
-        <Stack.Screen name="devices" options={{ headerShown: false }} />
-        <Stack.Screen name="logout" options={{ headerShown: false, presentation: 'modal', animation: 'fade' }} />
-
-        {/* Moment authoring flow (mocks 17-22) */}
-        <Stack.Screen name="edit-moment" options={{ headerShown: false }} />
-        <Stack.Screen name="post-settings" options={{ headerShown: false }} />
-        <Stack.Screen name="moment-posted" options={{ headerShown: false }} />
-        <Stack.Screen name="moment-insights" options={{ headerShown: false }} />
-
-        {/* Sound page (mock 15) */}
-        <Stack.Screen name="sound" options={{ headerShown: false }} />
-        <Stack.Screen name="favorite-ready" options={{ title: 'Your page is live' }} />
-
         {/* Core */}
-        <Stack.Screen name="favorite/[handle]" options={{ title: 'Favorite' }} />
+        <Stack.Screen name="favorite/[handle]" options={{ headerShown: false }} />
+        <Stack.Screen name="specialty" options={{ headerShown: false }} />
+        <Stack.Screen name="browse" options={{ headerShown: false }} />
+        <Stack.Screen name="spotlight/[slug]" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/template" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/links" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/share-page" options={{ headerShown: false }} />
+        <Stack.Screen name="share-moment/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="refund/tokens" options={{ headerShown: false }} />
+        <Stack.Screen name="bonus-tokens" options={{ headerShown: false }} />
+        <Stack.Screen name="pay-momo" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/payout-schedule" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/cashout-rate" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/pending-points" options={{ headerShown: false }} />
+        <Stack.Screen name="favorite-status/request" options={{ headerShown: false }} />
+        <Stack.Screen name="favorite-status/review" options={{ headerShown: false }} />
+        <Stack.Screen name="favorite-status/decision" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/probation" options={{ headerShown: false }} />
+        <Stack.Screen name="fan-gift/send" options={{ headerShown: false }} />
+        <Stack.Screen name="fan-gift/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="gifted-tokens" options={{ headerShown: false }} />
+        <Stack.Screen name="fan-gift/recovered" options={{ headerShown: false }} />
+        <Stack.Screen name="fan-gift/who" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/signature-gift" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/limited-drop" options={{ headerShown: false }} />
+        <Stack.Screen name="group-gift/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="combo-gift" options={{ headerShown: false }} />
+        <Stack.Screen name="membership/[handle]" options={{ headerShown: false }} />
+        <Stack.Screen name="membership/failed" options={{ headerShown: false }} />
+        <Stack.Screen name="library" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/listing" options={{ headerShown: false }} />
+        <Stack.Screen name="order/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="giving/index" options={{ headerShown: false }} />
+        <Stack.Screen name="giving/nominate" options={{ headerShown: false }} />
+        <Stack.Screen name="giving/new-campaign" options={{ headerShown: false }} />
+        <Stack.Screen name="giving/campaign/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="giving/give" options={{ headerShown: false }} />
+        <Stack.Screen name="giving/receipt/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="membership/pause" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
+        <Stack.Screen name="report-campaign" options={{ headerShown: false }} />
+        <Stack.Screen name="giving/board" options={{ headerShown: false }} />
+        <Stack.Screen name="giving/pledge" options={{ headerShown: false }} />
+        <Stack.Screen name="giveaways/fund" options={{ headerShown: false }} />
+        <Stack.Screen name="giveaways/claim/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="giveaways/proof/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="giveaways/score" options={{ headerShown: false }} />
+        <Stack.Screen name="giveaways/appeal" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/timeline/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/request/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/heated" options={{ headerShown: false }} />
+        <Stack.Screen name="poll/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="rank/mine" options={{ headerShown: false }} />
+        <Stack.Screen name="rank/settings" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/supporter-levels" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/award-badge" options={{ headerShown: false }} />
+        <Stack.Screen name="credits" options={{ headerShown: false }} />
+        <Stack.Screen name="credits-add" options={{ headerShown: false }} />
+        <Stack.Screen name="moments/cohost" options={{ headerShown: false }} />
+        <Stack.Screen name="group/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="group/split" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/team" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/appoint-moderator" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/conduct" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
+        <Stack.Screen name="pin-message" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
+        <Stack.Screen name="dashboard/picks" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/fan-moments" options={{ headerShown: false }} />
+        <Stack.Screen name="flash/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="rally-moment/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="moments/details/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="community/[handle]" options={{ headerShown: false }} />
+        <Stack.Screen name="community/art/[handle]" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/alerts" options={{ headerShown: false }} />
+        <Stack.Screen name="account-notice" options={{ headerShown: false }} />
+        <Stack.Screen name="strikes" options={{ headerShown: false }} />
+        <Stack.Screen name="appeals/index" options={{ headerShown: false }} />
+        <Stack.Screen name="report-account" options={{ headerShown: false }} />
+        <Stack.Screen name="allow/[kind]" options={{ headerShown: false }} />
+        <Stack.Screen name="maintenance" options={{ headerShown: false }} />
+        <Stack.Screen name="update-required" options={{ headerShown: false }} />
+        <Stack.Screen name="link-failed" options={{ headerShown: false }} />
+        <Stack.Screen name="delete-post" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
+        <Stack.Screen name="session-ended" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
+        <Stack.Screen name="slow-down" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
+        <Stack.Screen name="wallet" options={{ headerShown: false }} />
+        <Stack.Screen name="motion" options={{ headerShown: false }} />
+        <Stack.Screen name="gift-tiers" options={{ headerShown: false }} />
+        <Stack.Screen name="sound-haptics" options={{ headerShown: false }} />
+        <Stack.Screen name="styleguide" options={{ headerShown: false }} />
+        <Stack.Screen name="community/room/[handle]" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/beef-radar" options={{ headerShown: false }} />
+        <Stack.Screen name="compare" options={{ headerShown: false }} />
+        <Stack.Screen name="supporters/[handle]" options={{ headerShown: false }} />
+        <Stack.Screen name="badges" options={{ headerShown: false }} />
+        <Stack.Screen name="giveaways/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="giveaways/new" options={{ headerShown: false }} />
+        <Stack.Screen name="giveaways/results/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="gift-sent" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="new-post" options={{ headerShown: false }} />
+        <Stack.Screen name="auto-translate" options={{ headerShown: false }} />
+        <Stack.Screen name="glossary" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/bio-languages" options={{ headerShown: false }} />
         <Stack.Screen name="u/[handle]" options={{ title: 'Profile' }} />
         <Stack.Screen name="moments/[id]" options={{ title: 'Moment' }} />
         <Stack.Screen name="search/index" options={{ title: 'Search' }} />
 
-        {/* Auth (modals) */}
-        <Stack.Screen
-          name="login"
-          options={{ title: 'Log in', presentation: 'modal' }}
-        />
-        <Stack.Screen
-          name="register/index"
-          options={{ title: 'Register', presentation: 'modal' }}
-        />
-        <Stack.Screen
-          name="forgot-password/index"
-          options={{ title: 'Forgot password', presentation: 'modal' }}
-        />
+        {/* Auth (full screen with the shared top bar) */}
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="register/index" options={{ headerShown: false }} />
+        <Stack.Screen name="forgot-password/index" options={{ headerShown: false }} />
 
         {/* Features */}
         <Stack.Screen name="campaigns/index" options={{ title: 'Campaigns' }} />
         <Stack.Screen name="campaigns/[id]" options={{ title: 'Campaign' }} />
-        <Stack.Screen name="rankings/index" options={{ title: 'Rankings' }} />
+        <Stack.Screen name="rankings/index" options={{ headerShown: false }} />
         <Stack.Screen name="cityrankings" options={{ title: 'City rankings' }} />
-        <Stack.Screen name="live/index" options={{ title: 'Live' }} />
+        <Stack.Screen name="live/index" options={{ headerShown: false }} />
         <Stack.Screen name="merch" options={{ title: 'Merch' }} />
         <Stack.Screen name="predictions" options={{ title: 'Predictions' }} />
         <Stack.Screen name="junior" options={{ title: 'Junior Favorite' }} />
-        <Stack.Screen name="rivalries/index" options={{ title: 'Rivalries' }} />
+        <Stack.Screen name="rivalries/index" options={{ headerShown: false }} />
         <Stack.Screen name="giveaways/index" options={{ title: 'Giveaways' }} />
 
-        {/* Money */}
-        <Stack.Screen name="earnings" options={{ title: 'Earnings' }} />
-        <Stack.Screen name="cash-out" options={{ title: 'Cash out' }} />
-        <Stack.Screen name="memberships" options={{ title: 'Memberships & orders' }} />
-        <Stack.Screen name="payment-result" options={{ title: 'Payment', presentation: 'modal' }} />
-
-        {/* Fan to Favorite + recognition + rivalry */}
-        <Stack.Screen name="apply-favorite" options={{ title: 'Become a Favorite' }} />
-        <Stack.Screen name="favorite-progress" options={{ title: 'Favorite Progress' }} />
-        <Stack.Screen name="badges" options={{ title: 'Badges' }} />
-        <Stack.Screen name="call-out" options={{ title: 'Call-Out Card' }} />
-        <Stack.Screen name="beef-radar" options={{ title: 'Beef Radar' }} />
-
         {/* Creator tools */}
-        <Stack.Screen name="dashboard/index" options={{ title: 'Dashboard' }} />
+        <Stack.Screen name="dashboard/index" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/edit-page" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/gifts" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/cashout" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/cashout-done" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/statement" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/insights" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/supporters" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/requests" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/fan-club" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/moderation" options={{ headerShown: false }} />
+        <Stack.Screen name="live/setup" options={{ headerShown: false }} />
+        <Stack.Screen name="live/host" options={{ headerShown: false }} />
+        <Stack.Screen name="live/ended" options={{ headerShown: false }} />
+        <Stack.Screen name="notice/[id]" options={{ headerShown: false }} />
+
         <Stack.Screen name="dashboard/earnings/index" options={{ title: 'Earnings' }} />
-        <Stack.Screen name="dashboard/payouts/index" options={{ title: 'Payouts' }} />
-        <Stack.Screen name="dashboard/verify/index" options={{ title: 'Verify' }} />
+        <Stack.Screen name="dashboard/payouts/index" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/verify/index" options={{ headerShown: false }} />
         <Stack.Screen
           name="compose-moment"
           options={{ title: 'New Moment', presentation: 'modal' }}
         />
+
+        {/* Me */}
+        <Stack.Screen name="profile" options={{ headerShown: false }} />
+        <Stack.Screen name="levels" options={{ headerShown: false }} />
+        <Stack.Screen name="activity" options={{ headerShown: false }} />
+        <Stack.Screen name="saved" options={{ headerShown: false }} />
+        <Stack.Screen name="account" options={{ headerShown: false }} />
+        <Stack.Screen name="devices" options={{ headerShown: false }} />
+
+        {/* Teens and Rivalry */}
+        <Stack.Screen name="age" options={{ headerShown: false }} />
+        <Stack.Screen name="teens/guardian" options={{ headerShown: false }} />
+        <Stack.Screen name="teens/waiting" options={{ headerShown: false }} />
+        <Stack.Screen name="teens/parent-view" options={{ headerShown: false }} />
+        <Stack.Screen name="teens/limits" options={{ headerShown: false }} />
+        <Stack.Screen name="teens/spending-limit" options={{ headerShown: false }} />
+        <Stack.Screen name="teens/safe-mode" options={{ headerShown: false }} />
+        <Stack.Screen name="teens/turned-18" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/settings" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/new" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/challenge/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/result/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/callout" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/cooldown" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/trophies" options={{ headerShown: false }} />
+
+        {/* Moments and Live */}
+        <Stack.Screen name="record" options={{ headerShown: false }} />
+        <Stack.Screen name="moments/edit" options={{ headerShown: false }} />
+        <Stack.Screen name="moments/settings" options={{ headerShown: false }} />
+        <Stack.Screen name="moments/live" options={{ headerShown: false }} />
+        <Stack.Screen name="moments/insights/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="sound/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="live/waiting/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="live/watch/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="live/over/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="live/scheduled" options={{ headerShown: false }} />
+
+        {/* Fan flows (own top bars) */}
+        <Stack.Screen name="settings" options={{ headerShown: false }} />
+        <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
+        <Stack.Screen name="buy-tokens" options={{ headerShown: false }} />
+        <Stack.Screen name="pay" options={{ headerShown: false }} />
+        <Stack.Screen name="fan-club/[handle]" options={{ headerShown: false }} />
+        <Stack.Screen name="request/[handle]" options={{ headerShown: false }} />
+        <Stack.Screen name="following" options={{ headerShown: false }} />
+        <Stack.Screen name="privacy-safety" options={{ headerShown: false }} />
+        <Stack.Screen name="blocked" options={{ headerShown: false }} />
+        <Stack.Screen name="giveaways/entered" options={{ headerShown: false }} />
+        <Stack.Screen name="receipt/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="refund/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="help" options={{ headerShown: false }} />
+        <Stack.Screen name="language" options={{ headerShown: false }} />
+        <Stack.Screen name="rivalries/join" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
 
         {/* Account & settings */}
         <Stack.Screen name="security" options={{ title: 'Security' }} />
@@ -275,24 +281,13 @@ function RootStack() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
-    Inter_400Regular,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    Inter_800ExtraBold,
-    Inter_900Black,
-  });
-  // Fonts load async; the app renders immediately and swaps to Inter when
-  // ready, per the guide's fallback rule (system-ui while Inter loads).
-
+  useApplyMotionPrefs();
   return (
     <ThemeProvider>
       <SessionProvider>
         <SafeAreaProvider>
           <BiometricGate>
-            <RootErrorBoundary>
-              <RootStack />
-            </RootErrorBoundary>
+            <RootStack />
           </BiometricGate>
         </SafeAreaProvider>
       </SessionProvider>

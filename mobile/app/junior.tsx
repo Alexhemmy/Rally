@@ -3,13 +3,13 @@
  * No payouts, no giveaways, no cash prizes.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Text, StyleSheet, View, TextInput } from 'react-native';
-import { Screen } from '@/components/Screen';
-import { GradientButton, GlassCard, SectionHeader } from '@/components/ui';
-import { SwipeBack } from '@/components/SwipeBack';
+import { Text, View } from 'react-native';
+import { Stack } from 'expo-router';
+import { Page, Footer, Cap, Note } from '@/components/studio/Kit';
+import { Badge } from '@/components/studio/Kit2';
+import { TextField } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
 import { api, getToken } from '@/lib/api';
-import { spacing, radii, type as typo } from '@/constants/theme';
 import { useHaptics } from '@/hooks/useHaptics';
 
 type Application = {
@@ -69,7 +69,7 @@ export default function JuniorScreen() {
 
       let successText = 'Application submitted. Guardian consent is next.';
       if (r.devConsentCode) {
-        successText = 'Application submitted. Dev consent code: ' + r.devConsentCode;
+        successText = `Application submitted. Dev consent code: ${r.devConsentCode}`;
       }
 
       setMsg({ type: 'success', text: successText });
@@ -92,7 +92,7 @@ export default function JuniorScreen() {
     impact('medium');
 
     try {
-      await api('/api/junior/' + app.id + '/verify', {
+      await api(`/api/junior/${app.id}/verify`, {
         method: 'POST',
         body: JSON.stringify({ code }),
       });
@@ -108,204 +108,49 @@ export default function JuniorScreen() {
     }
   }
 
+  const pending = !!app && app.status === 'pending';
+  const footer = app
+    ? (pending ? <Footer label="Verify guardian consent" onPress={verify} loading={submitting} disabled={submitting || code.length < 6} /> : undefined)
+    : <Footer label="Submit application" onPress={apply} loading={submitting} disabled={submitting || !name.trim() || !phone.trim()} />;
+  const tone = !app ? 'mute' : app.status === 'approved' ? 'teal' : app.status === 'rejected' ? 'coral' : 'gold';
+
   return (
-    <SwipeBack>
-      <Screen refreshing={refreshing} onRefresh={load}>
-        {/* Header */}
-        <Text style={[styles.h1, { color: colors.text }]}>
-          Junior Favorite program
-        </Text>
-        <Text style={[styles.subtitle, { color: colors.muted }]}>
-          16–17 year-olds become Junior Favorites with guardian consent. No payouts, no giveaways, no cash prizes.
-        </Text>
-
-        {/* Feedback */}
-        {msg && (
-          <View
-            style={[
-              styles.feedback,
-              {
-                backgroundColor:
-                  msg.type === 'success'
-                    ? colors.success + '18'
-                    : colors.danger + '18',
-              },
-            ]}
-          >
-            <Text
-              style={{
-                color: msg.type === 'success' ? colors.success : colors.danger,
-                fontWeight: '700',
-                fontSize: 13,
-              }}
-            >
-              {msg.text}
-            </Text>
+    <Page title="Junior Favorite" onRefresh={load} refreshing={refreshing} footer={footer}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <Text style={{ color: colors.mute, fontSize: 14.5, lineHeight: 21, marginTop: 6, marginBottom: 14 }}>
+        16-17 year-olds become Junior Favorites with guardian consent. No payouts, no giveaways, no cash prizes.
+      </Text>
+      {msg && (
+        <View style={{ marginBottom: 14 }} accessibilityLiveRegion="polite">
+          <Note icon={msg.type === 'success' ? 'checkmark-circle-outline' : 'alert-circle-outline'} tone={msg.type === 'success' ? 'teal' : 'gold'}>{msg.text}</Note>
+        </View>
+      )}
+      {app ? (
+        <>
+          <Cap>Your application</Cap>
+          <View style={{ padding: 16, borderRadius: 20, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800' }}>Status</Text>
+              <Badge label={app.status} tone={tone} />
+            </View>
+            <Text style={{ color: colors.mute, fontSize: 14.5, marginTop: 8 }}>Guardian: {app.guardianName}</Text>
+            {!!app.note && <Text style={{ color: colors.mute, fontSize: 14.5, marginTop: 4 }}>Note: {app.note}</Text>}
           </View>
-        )}
-
-        {/* Existing application */}
-        {app ? (
-          <GlassCard>
-            <SectionHeader title="Your application" />
-
-            <View style={styles.statusRow}>
-              <View
-                style={[
-                  styles.statusDot,
-                  {
-                    backgroundColor:
-                      app.status === 'approved'
-                        ? colors.success
-                        : app.status === 'rejected'
-                        ? colors.danger
-                        : colors.warning,
-                  },
-                ]}
-              />
-              <Text style={{ color: colors.text, fontWeight: '700', fontSize: 15 }}>
-                Status: {app.status.charAt(0).toUpperCase() + app.status.slice(1)}
-              </Text>
+          {pending && (
+            <View style={{ marginTop: 14 }}>
+              <TextField label="Consent code" hint="Enter the 6-digit code sent to your guardian" placeholder="123456" keyboardType="number-pad" maxLength={6} value={code} onChangeText={setCode} accessibilityLabel="Six digit guardian consent code" />
             </View>
-
-            <Text style={{ color: colors.muted, marginTop: 6 }}>
-              Guardian: {app.guardianName}
-            </Text>
-
-            {!!app.note && (
-              <Text style={{ color: colors.muted, marginTop: 4 }}>
-                Note: {app.note}
-              </Text>
-            )}
-
-            {app.status === 'pending' && (
-              <View style={{ marginTop: spacing.md, gap: 10 }}>
-                <Text style={{ color: colors.muted, fontSize: 13 }}>
-                  Enter the 6-digit consent code sent to your guardian
-                </Text>
-                <TextInput
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: colors.bg,
-                      borderColor: colors.border,
-                      color: colors.text,
-                    },
-                  ]}
-                  placeholder="123456"
-                  placeholderTextColor={colors.muted}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  value={code}
-                  onChangeText={setCode}
-                />
-                <GradientButton
-                  label="Verify guardian consent"
-                  onPress={verify}
-                  loading={submitting}
-                  disabled={submitting || code.length < 6}
-                  fullWidth
-                />
-              </View>
-            )}
-          </GlassCard>
-        ) : (
-          /* New application form */
-          <GlassCard>
-            <SectionHeader title="Submit application" />
-
-            <Text style={[styles.label, { color: colors.muted }]}>
-              Guardian full name
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.bg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-              placeholder="Full legal name"
-              placeholderTextColor={colors.muted}
-              value={name}
-              onChangeText={setName}
-            />
-
-            <Text style={[styles.label, { color: colors.muted }]}>
-              Guardian phone
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.bg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-              placeholder="+1 555 000 0000"
-              placeholderTextColor={colors.muted}
-              keyboardType="phone-pad"
-              value={phone}
-              onChangeText={setPhone}
-            />
-
-            <View style={{ marginTop: spacing.sm }}>
-              <GradientButton
-                label="Submit application"
-                onPress={apply}
-                loading={submitting}
-                disabled={submitting || !name.trim() || !phone.trim()}
-                fullWidth
-              />
-            </View>
-          </GlassCard>
-        )}
-      </Screen>
-    </SwipeBack>
+          )}
+        </>
+      ) : (
+        <>
+          <Cap>Submit application</Cap>
+          <TextField label="Guardian full name" placeholder="Full legal name" value={name} onChangeText={setName} accessibilityLabel="Guardian full name" />
+          <View style={{ marginTop: 12 }}>
+            <TextField label="Guardian phone" placeholder="+234 800 000 0000" keyboardType="phone-pad" value={phone} onChangeText={setPhone} accessibilityLabel="Guardian phone number" />
+          </View>
+        </>
+      )}
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  h1: {
-    ...typo.h1,
-    marginTop: spacing.sm,
-    marginBottom: 6,
-  },
-  subtitle: {
-    ...typo.body,
-    marginBottom: spacing.lg,
-    lineHeight: 21,
-  },
-  feedback: {
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: radii.md,
-    marginBottom: spacing.md,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 6,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: radii.md,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    marginBottom: 12,
-  },
-});

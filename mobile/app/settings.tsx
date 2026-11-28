@@ -1,250 +1,314 @@
-/** Settings (UX 44) - Rally design
- * The settings hub: profile row, ACCOUNT, MONEY and SAFETY sections.
- * Anonymity is real (PUT /api/limits); wallet balance and weekly cap
- * come from the live account.
+/** Settings hub (moved from the You tab)
+ * Account, preferences, help, and legal — the personal hub.
  */
-import { useCallback, useEffect, useState } from 'react';
-import { Text, StyleSheet, View, Pressable, ScrollView, Switch } from 'react-native';
+import { LogoutSheet } from '@/components/LogoutSheet';
+import { useState, useCallback } from 'react';
+import { Text, StyleSheet, View, Switch, Pressable, Image } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/components/Screen';
-import { SwipeBack } from '@/components/SwipeBack';
+import { GradientButton, GlassCard, SectionHeader, Avatar } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
+import { spacing, radii, type as typo } from '@/constants/theme';
 import { useHaptics } from '@/hooks/useHaptics';
-import { useSounds } from '@/hooks/useSounds';
-import { spacing, radii } from '@/constants/theme';
-import { api, getToken } from '@/lib/api';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSounds, setSoundsEnabled, getSoundsEnabled } from '@/hooks/useSounds';
+import { clearToken, getToken } from '@/lib/api';
 
-const GOLD = '#FFA726';
-const TEAL = '#34D399';
+const ACCOUNT_LINKS = [
+  { href: '/account', label: 'Account' },
+  { href: '/edit-profile', label: 'Edit profile' },
+  { href: '/wallet', label: 'Wallet' },
+  { href: '/buy-tokens', label: 'Buy Tokens' },
+  { href: '/library', label: 'My library' },
+  { href: '/giving', label: 'Give' },
+  { href: '/following', label: 'Following' },
+  { href: '/privacy-safety', label: 'Privacy and safety' },
+  { href: '/blocked', label: 'Blocked and muted' },
+  { href: '/language', label: 'Language and region' },
+  { href: '/feed-settings', label: 'Feed and playback' },
+  { href: '/motion', label: 'Motion settings' },
+  { href: '/sound-haptics', label: 'Sound and haptics' },
+  { href: '/fan-gift/who', label: 'Who can gift me' },
+  { href: '/discover', label: 'Discover' },
+  { href: '/notifications', label: 'Notifications' },
+  { href: '/dashboard', label: 'Dashboard (Favorite)' },
+  { href: '/onboarding', label: 'Onboarding checklist' },
+  { href: '/upgrade', label: 'Become a Favorite' },
+  { href: '/favorite-status/request', label: 'Request Favorite status' },
+  { href: '/strikes', label: 'Strike history' },
+  { href: '/appeals', label: 'Appeals' },
+  { href: '/rank/mine', label: 'My rank' },
+  { href: '/credits', label: 'Credits' },
+  { href: '/subscriptions', label: 'Fan Clubs' },
+  { href: '/store', label: 'Store orders' },
+  { href: '/collections', label: 'Collections' },
+  { href: '/search', label: 'Search' },
+  { href: '/security', label: 'Security' },
+  { href: '/permissions', label: 'App permissions' },
+];
 
-type Me = {
-  handle: string;
-  displayName: string;
-  avatarUrl?: string | null;
-  roles?: string[];
-  tokenWallet?: { balance?: number | string } | null;
-};
+const HELP_LINKS = [
+  { href: '/help', label: 'Help' },
+  { href: '/how-to-use', label: 'How to use' },
+  { href: '/faq', label: 'FAQ' },
+  { href: '/support', label: 'Support' },
+  { href: '/about', label: 'About' },
+];
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0] || 'R')[0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
-}
+const LEGAL_LINKS = [
+  { href: '/privacy', label: 'Privacy policy' },
+  { href: '/terms', label: 'Terms of use' },
+];
 
 export default function SettingsScreen() {
-  const { colors } = useTheme();
+  const [out, setOut] = useState(false);
   const router = useRouter();
-  const { impact } = useHaptics();
+  const { colors, isDark, mode, setMode } = useTheme();
+  const { impact, enabled, setEnabled } = useHaptics();
   const { click } = useSounds();
 
-  const [me, setMe] = useState<Me | null>(null);
-  const [anon, setAnon] = useState(false);
-  const [weekCap, setWeekCap] = useState<number | null>(null);
-  const [balance, setBalance] = useState(0);
-  const [blockedCount, setBlockedCount] = useState(0);
-  const [inSearch, setInSearch] = useState(true);
-  const [slurs, setSlurs] = useState(true);
+  const [soundOn, setSoundOn] = useState(getSoundsEnabled());
+  const [biometrics, setBiometrics] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const raw = await AsyncStorage.getItem('rally.blockedAccounts');
-      if (raw) setBlockedCount((JSON.parse(raw) || []).length);
-      const prefs = await AsyncStorage.getItem('rally.privacyPrefs');
-      if (prefs) {
-        const p = JSON.parse(prefs);
-        if (p.inSearch !== undefined) setInSearch(p.inSearch);
-        if (p.slurs !== undefined) setSlurs(p.slurs);
-      }
-    } catch { /* local only */ }
-    if (getToken()) {
-      try {
-        const r: any = await api('/api/auth/me');
-        setMe(r.user || null);
-        setBalance(Number(r.user && r.user.tokenWallet ? r.user.tokenWallet.balance || 0 : 0));
-      } catch { /* offline */ }
-      try {
-        const l: any = await api('/api/limits');
-        setAnon(Boolean(l.anonymityDefault));
-        setWeekCap(l.weeklySpendCap === undefined ? null : (l.weeklySpendCap === null ? null : Number(l.weeklySpendCap)));
-      } catch { /* offline */ }
-    }
-  }, []);
+  const authed = !!getToken();
 
-  useEffect(() => { load(); }, [load]);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    impact('selection');
+    await new Promise((r) => setTimeout(r, 450));
+    setRefreshing(false);
+  }, [impact]);
 
-  async function toggleAnon(v: boolean) {
-    setAnon(v);
-    impact('light');
-    try {
-      await api('/api/limits', { method: 'PUT', body: JSON.stringify({ anonymityDefault: v }) });
-    } catch {
-      setAnon(!v);
-    }
-  }
-
-  function toggleSearch(v: boolean) {
-    setInSearch(v);
-    AsyncStorage.getItem('rally.privacyPrefs')
-      .then((raw) => {
-        const p = raw ? JSON.parse(raw) : {};
-        p.inSearch = v;
-        return AsyncStorage.setItem('rally.privacyPrefs', JSON.stringify(p));
-      })
-      .catch(() => undefined);
-    impact('light');
-  }
-
-  function toggleSlurs(v: boolean) {
-    setSlurs(v);
-    impact('light');
-    AsyncStorage.getItem('rally.privacyPrefs')
-      .then((raw) => {
-        const p = raw ? JSON.parse(raw) : {};
-        p.slurs = v;
-        return AsyncStorage.setItem('rally.privacyPrefs', JSON.stringify(p));
-      })
-      .catch(() => undefined);
-  }
-
-  function link(icon: string, label: string, value: string | null, href: string, accent?: string) {
+  function LinkRow({
+    href,
+    label,
+    isLast,
+  }: {
+    href: string;
+    label: string;
+    isLast?: boolean;
+  }) {
     return (
       <Pressable
-        key={label}
-        style={styles.row}
-        onPress={() => { click(); impact('light'); router.push(href as any); }}
-        accessibilityLabel={label}
+        onPress={() => {
+          click();
+          impact('selection');
+          router.push(href as any);
+        }}
+        style={({ pressed }) => [
+          styles.linkRow,
+          {
+            borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth,
+            borderBottomColor: colors.border,
+            backgroundColor: pressed ? colors.surfaceHover : 'transparent',
+          },
+        ]}
       >
-        <View style={[styles.iconBubble, { backgroundColor: colors.surfaceElevated }]}>
-          <Ionicons name={icon as any} size={19} color={accent || GOLD} />
-        </View>
-        <Text style={[styles.rowLabel, { color: colors.text }]}>{label}</Text>
-        {value ? <Text style={{ color: colors.muted, fontSize: 15 }}>{value}</Text> : null}
-        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        <Text style={[styles.linkText, { color: colors.text }]}>{label}</Text>
+        <Text style={{ color: colors.primary, fontSize: 18 }}>›</Text>
       </Pressable>
     );
   }
 
   return (
-    <SwipeBack>
-      <Screen>
-        <Text style={[styles.h1, { color: colors.text }]}>Settings</Text>
+    <Screen refreshing={refreshing} onRefresh={onRefresh}>
+      {/* Header with logo */}
+      <View style={styles.header}>
+        <Image
+          source={require('@/assets/icon.png')}
+          style={styles.logo}
+          resizeMode="contain"
+        />
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={[styles.h1, { color: colors.text }]}>You</Text>
+          <Text style={[styles.subtitle, { color: colors.muted }]}>
+            Session stays active with use. After 7 days inactive you’ll need to log in again.
+          </Text>
+        </View>
+      </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-          {/* Profile row */}
-          <Pressable
-            style={[styles.profileCard, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-            onPress={() => router.push('/profile')}
-            accessibilityLabel="Your profile"
-          >
-            {me && me.avatarUrl ? (
-              <View style={[styles.avatar, { backgroundColor: '#1E88E5' }]} />
-            ) : (
-              <View style={[styles.avatar, { backgroundColor: '#1E88E5' }]}>
-                <Text style={styles.avatarText}>{me ? initials(me.displayName) : 'R'}</Text>
-              </View>
-            )}
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.text, fontWeight: '900', fontSize: 18 }}>{me ? me.displayName : 'Guest'}</Text>
-              <Text style={{ color: colors.muted, fontSize: 14, marginTop: 2 }}>
-                {me ? '@' + me.handle + (me.roles && me.roles.indexOf('FAVORITE') >= 0 ? ' · Favorite' : ' · Fan') : 'Sign in to personalize'}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.muted} />
-          </Pressable>
+      {/* Account */}
+      <GlassCard style={{ marginBottom: spacing.md }} padded={false}>
+        <SectionHeader
+          title="Account"
+          style={{ paddingHorizontal: 16, paddingTop: 14 }}
+        />
 
-          {/* ACCOUNT */}
-          <Text style={[styles.section, { color: colors.muted }]}>ACCOUNT</Text>
-          <View style={[styles.group, { borderColor: colors.border }]}>
-            {link('person-outline', 'Profile and handle', null, '/edit-profile')}
-            {link('globe-outline', 'Language and translation', 'English', '/language-region')}
-            <View style={[styles.row, { borderBottomWidth: 0 }]}>
-              <View style={[styles.iconBubble, { backgroundColor: colors.surfaceElevated }]}>
-                <Ionicons name="eye-outline" size={19} color={GOLD} />
-              </View>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Show me as anonymous on walls</Text>
-              <Switch
-                value={anon}
-                onValueChange={toggleAnon}
-                trackColor={{ true: TEAL, false: colors.border }}
-                thumbColor="#fff"
+        <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+          {!authed ? (
+            <View style={{ gap: 10 }}>
+              <GradientButton
+                label="Log in"
+                onPress={() => router.push('/login')}
+                fullWidth
+              />
+              <GradientButton
+                label="Create account"
+                variant="ghost"
+                onPress={() => router.push('/register')}
+                fullWidth
               />
             </View>
-          </View>
+          ) : (
+            <GradientButton
+              label="Log out"
+              variant="outline"
+              onPress={() => setOut(true)}
+              fullWidth
+            />
+          )}
+        </View>
 
-          {/* MONEY */}
-          <Text style={[styles.section, { color: colors.muted }]}>MONEY</Text>
-          <View style={[styles.group, { borderColor: colors.border }]}>
-            {link('gift-outline', 'Wallet', balance > 0 ? balance.toLocaleString('en-US') + ' Tokens' : null, '/wallet')}
-            {link('shield-checkmark-outline', 'Spending limits', weekCap !== null ? 'T ' + weekCap.toLocaleString('en-US') + ' / wk' : null, '/spending-limits')}
-            {link('card-outline', 'Payment methods', null, '/wallet')}
-          </View>
+        {ACCOUNT_LINKS.map((l, i) => (
+          <LinkRow
+            key={l.href}
+            href={l.href}
+            label={l.label}
+            isLast={i === ACCOUNT_LINKS.length - 1}
+          />
+        ))}
+      </GlassCard>
 
-          {/* SAFETY */}
-          <Text style={[styles.section, { color: colors.muted }]}>SAFETY</Text>
-          <View style={[styles.group, { borderColor: colors.border }]}>
-            {link('lock-closed-outline', 'Blocked and muted', blockedCount > 0 ? String(blockedCount) : null, '/blocked-muted')}
-            <View style={styles.row}>
-              <View style={[styles.iconBubble, { backgroundColor: colors.surfaceElevated }]}>
-                <Ionicons name="chatbox-outline" size={19} color={GOLD} />
-              </View>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Slurs and blocked words</Text>
-              <Switch
-                value={slurs}
-                onValueChange={toggleSlurs}
-                trackColor={{ true: TEAL, false: colors.border }}
-                thumbColor="#fff"
-              />
-            </View>
-            <View style={styles.row}>
-              <View style={[styles.iconBubble, { backgroundColor: colors.surfaceElevated }]}>
-                <Ionicons name="search-outline" size={19} color={GOLD} />
-              </View>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Show me in search results</Text>
-              <Switch
-                value={inSearch}
-                onValueChange={toggleSearch}
-                trackColor={{ true: TEAL, false: colors.border }}
-                thumbColor="#fff"
-              />
-            </View>
-            {link('ban-outline', 'Privacy and safety', null, '/privacy-safety')}
-            {link('notifications-outline', 'Notifications', null, '/notification-settings')}
-            {link('person-circle-outline', 'Account and security', null, '/account')}
-            {link('shield-outline', 'Security', null, '/security')}
-            {link('phone-portrait-outline', 'Devices', null, '/devices')}
-            {link('log-out-outline', 'Log out', null, '/logout')}
-            {link('help-circle-outline', 'Help and support', null, '/help-center')}
-            {link('information-circle-outline', 'About Rally', null, '/about')}
-          </View>
-        </ScrollView>
-      </Screen>
-    </SwipeBack>
+      {/* Preferences */}
+      <GlassCard style={{ marginBottom: spacing.md }}>
+        <SectionHeader title="Sounds & haptics" />
+
+        <View style={styles.switchRow}>
+          <Text style={[styles.label, { color: colors.text }]}>
+            Click / type feedback
+          </Text>
+          <Switch
+            value={soundOn}
+            onValueChange={(v) => {
+              setSoundOn(v);
+              setSoundsEnabled(v);
+              if (v) click();
+            }}
+            trackColor={{ true: colors.teal, false: colors.panel2 }}
+            thumbColor="#fff"
+          />
+        </View>
+
+        <View style={[styles.switchRow, { marginTop: 14 }]}>
+          <Text style={[styles.label, { color: colors.text }]}>Vibration</Text>
+          <Switch
+            value={enabled}
+            onValueChange={(v) => {
+              setEnabled(v);
+              if (v) impact('success');
+            }}
+            trackColor={{ true: colors.teal, false: colors.panel2 }}
+            thumbColor="#fff"
+          />
+        </View>
+
+        <View style={[styles.switchRow, { marginTop: 14 }]}>
+          <Text style={[styles.label, { color: colors.text }]}>
+            Biometrics lock
+          </Text>
+          <Switch
+            value={biometrics}
+            onValueChange={(v) => {
+              setBiometrics(v);
+              impact('selection');
+            }}
+            trackColor={{ true: colors.teal, false: colors.panel2 }}
+            thumbColor="#fff"
+          />
+        </View>
+
+        {/* Theme toggle */}
+        <View style={[styles.switchRow, { marginTop: 14 }]}>
+          <Text style={[styles.label, { color: colors.text }]}>
+            Dark mode
+          </Text>
+          <Switch
+            value={isDark}
+            onValueChange={(v) => {
+              setMode(v ? 'dark' : 'light');
+              impact('selection');
+            }}
+            trackColor={{ true: colors.teal, false: colors.panel2 }}
+            thumbColor="#fff"
+          />
+        </View>
+      </GlassCard>
+
+      {/* Help */}
+      <GlassCard style={{ marginBottom: spacing.md }} padded={false}>
+        <SectionHeader
+          title="Help"
+          style={{ paddingHorizontal: 16, paddingTop: 14 }}
+        />
+        {HELP_LINKS.map((l, i) => (
+          <LinkRow
+            key={l.href}
+            href={l.href}
+            label={l.label}
+            isLast={i === HELP_LINKS.length - 1}
+          />
+        ))}
+      </GlassCard>
+
+      {/* Legal */}
+      <GlassCard padded={false}>
+        <SectionHeader
+          title="Legal"
+          style={{ paddingHorizontal: 16, paddingTop: 14 }}
+        />
+        {LEGAL_LINKS.map((l, i) => (
+          <LinkRow
+            key={l.href}
+            href={l.href}
+            label={l.label}
+            isLast={i === LEGAL_LINKS.length - 1}
+          />
+        ))}
+      </GlassCard>
+      <LogoutSheet visible={out} onClose={() => setOut(false)} />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  h1: { fontSize: 28, fontWeight: '900', marginBottom: spacing.md },
-  profileCard: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    borderWidth: 1,
-    borderRadius: radii.lg,
-    padding: 16,
+    marginTop: spacing.sm,
+    marginBottom: spacing.lg,
   },
-  avatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#fff', fontWeight: '900', fontSize: 18 },
-  section: { fontSize: 12, fontWeight: '900', letterSpacing: 1, marginTop: spacing.lg, marginBottom: 8 },
-  group: { borderWidth: 1, borderRadius: radii.lg, overflow: 'hidden' },
-  row: {
+  logo: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+  },
+  h1: {
+    ...typo.h1,
+    marginBottom: 2,
+  },
+  subtitle: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'space-between',
   },
-  iconBubble: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  rowLabel: { flex: 1, fontSize: 16, fontWeight: '700' },
+  label: {
+    flex: 1,
+    paddingRight: 12,
+    fontSize: 15,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  linkText: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
 });

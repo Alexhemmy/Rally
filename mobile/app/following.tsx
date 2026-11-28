@@ -1,199 +1,46 @@
-/** Following (UX 41) - Rally design
- * Search Favorites and manage who you follow. Follow state is real
- * (/api/users/search + follow/unfollow endpoints). Live-now and genre
- * filters arrive with the feed backend.
- */
-import { useCallback, useEffect, useState } from 'react';
-import { Text, StyleSheet, View, Pressable, TextInput, ScrollView, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+/** Following - Rally design (screen 111) */
+import { useState } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen } from '@/components/Screen';
-import { SwipeBack } from '@/components/SwipeBack';
+import { useRouter } from 'expo-router';
+import { Page, Pills, Loading, Failed } from '@/components/studio/Kit';
+import { Avatar, EmptyState } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
-import { useHaptics } from '@/hooks/useHaptics';
-import { spacing, radii } from '@/constants/theme';
-import { api, getToken } from '@/lib/api';
+import { api } from '@/lib/api';
+import { useApi } from '@/lib/useApi';
 
-const GOLD = '#FFB429';
-const TEAL = '#33D6B5';
-
-type UserRow = {
-  handle: string;
-  displayName: string;
-  avatarUrl?: string | null;
-  isFollowing?: boolean;
-  favoriteProfile?: { supporterCount?: number } | null;
-};
-
-const FILTERS = ['All', 'Following', 'Not following'] as const;
-type Filter = (typeof FILTERS)[number];
-
-const AVATAR_COLORS = ['#F4511E', '#00BCD4', '#8B7BFF', '#5C6BC0', '#AB47BC', '#66BB6A'];
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0] || 'R')[0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
-}
-
-export default function FollowingScreen() {
+export default function Following() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { impact } = useHaptics();
+  const [q, setQ] = useState(''); const [f, setF] = useState('all');
+  const res = useApi<{ items: any[]; total?: number; live?: number; categories?: string[] }>('/api/users/me/following'); // TODO(api)
+  const [off, setOff] = useState<Record<string, boolean>>({});
+  const items = (res.data?.items || []).filter((i) => (!q || (i.displayName || '').toLowerCase().includes(q.toLowerCase())) && (f === 'all' || (f === 'live' ? i.live : i.category === f)));
 
-  const [q, setQ] = useState('');
-  const [users, setUsers] = useState<UserRow[]>([]);
-  const [filter, setFilter] = useState<Filter>('All');
-  const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-
-  const search = useCallback(async (query: string) => {
-    if (!getToken()) return;
-    setLoading(true);
-    try {
-      const r: any = await api('/api/users/search?q=' + encodeURIComponent(query) + '&role=FAVORITE');
-      setUsers(r.users || []);
-    } catch { /* offline */ }
-    setSearched(true);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { search(''); }, [search]);
-
-  async function toggleFollow(u: UserRow) {
-    if (busy) return;
-    setBusy(u.handle);
-    impact('medium');
-    try {
-      if (u.isFollowing) {
-        await api('/api/users/' + u.handle + '/follow', { method: 'DELETE' });
-      } else {
-        await api('/api/users/' + u.handle + '/follow', { method: 'POST' });
-      }
-      setUsers((prev) => prev.map((x) => (x.handle === u.handle ? { ...x, isFollowing: !u.isFollowing } : x)));
-    } catch { /* keep state */ }
-    setBusy(null);
+  function toggle(h: string) {
+    const unfollow = !off[h]; setOff((o) => ({ ...o, [h]: unfollow }));
+    api(`/api/favorites/${h}/follow`, { method: unfollow ? 'DELETE' : 'POST' }).catch(() => setOff((o) => ({ ...o, [h]: !unfollow }))); // TODO(api)
   }
 
-  const filtered = users.filter((u) => {
-    if (filter === 'Following') return u.isFollowing;
-    if (filter === 'Not following') return !u.isFollowing;
-    return true;
-  });
-  const followingCount = users.filter((u) => u.isFollowing).length;
-
   return (
-    <SwipeBack>
-      <Screen>
-        {/* Header */}
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Back">
-            <Ionicons name="chevron-back" size={26} color={colors.text} />
-          </Pressable>
-          <Text style={[styles.h1, { color: colors.text }]}>Following</Text>
-          <View style={{ width: 26 }} />
-        </View>
-
-        {/* Search */}
-        <View style={[styles.searchBox, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
-          <Ionicons name="search" size={18} color={colors.muted} />
-          <TextInput
-            style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search Favorites you follow"
-            placeholderTextColor={colors.muted}
-            value={q}
-            onChangeText={setQ}
-            onSubmitEditing={() => search(q)}
-            returnKeyType="search"
-          />
-        </View>
-
-        {/* Filters */}
-        <View style={styles.chipWrap}>
-          {FILTERS.map((f) => {
-            const on = filter === f;
-            const label = f === 'All' ? 'All ' + users.length : f === 'Following' ? 'Following ' + followingCount : f;
-            return (
-              <Pressable
-                key={f}
-                onPress={() => { impact('light'); setFilter(f); }}
-                style={[styles.chip, on ? { borderColor: GOLD, backgroundColor: GOLD + '1a' } : { backgroundColor: colors.surfaceElevated, borderColor: 'transparent' }]}
-                accessibilityLabel={f}
-              >
-                <Text style={{ color: on ? GOLD : colors.text, fontWeight: '800', fontSize: 14 }}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {loading ? (
-          <ActivityIndicator color={GOLD} style={{ marginTop: 30 }} />
-        ) : filtered.length === 0 ? (
-          <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 21, marginTop: spacing.md }}>
-            {searched && q
-              ? 'No Favorites match "' + q + '".'
-              : 'Search to find Favorites. Live-now and genre filters arrive with the feed backend.'}
-          </Text>
-        ) : (
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
-            {filtered.map((u, i) => (
-              <View
-                key={u.handle}
-                style={[styles.row, i < filtered.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}
-              >
-                <Pressable style={styles.rowMain} onPress={() => router.push('/favorite/' + u.handle)} accessibilityLabel={u.displayName}>
-                  <View style={[styles.avatar, { backgroundColor: AVATAR_COLORS[i % AVATAR_COLORS.length] }]}>
-                    <Text style={styles.avatarText}>{initials(u.displayName)}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.text, fontWeight: '900', fontSize: 16 }}>{u.displayName}</Text>
-                    <Text style={{ color: colors.muted, fontSize: 13, marginTop: 1 }}>
-                      @{u.handle}
-                      {u.favoriteProfile && u.favoriteProfile.supporterCount
-                        ? ' · ' + Number(u.favoriteProfile.supporterCount).toLocaleString('en-US') + ' supporters'
-                        : ''}
-                    </Text>
-                  </View>
-                </Pressable>
-                <Pressable
-                  onPress={() => toggleFollow(u)}
-                  disabled={busy === u.handle}
-                  style={[styles.followPill, u.isFollowing ? { backgroundColor: colors.surfaceElevated } : { backgroundColor: GOLD }]}
-                  accessibilityLabel={u.isFollowing ? 'Unfollow' : 'Follow'}
-                >
-                  <Text style={{ color: u.isFollowing ? colors.text : '#111', fontWeight: '800', fontSize: 13 }}>
-                    {busy === u.handle ? '…' : u.isFollowing ? 'Following' : 'Follow'}
-                  </Text>
-                </Pressable>
-              </View>
-            ))}
-
-            {/* Note */}
-            <View style={[styles.note, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, marginTop: spacing.md }]}>
-              <Ionicons name="notifications-outline" size={16} color={TEAL} />
-              <Text style={[styles.noteText, { color: colors.textSecondary }]}>
-                Tap a Favorite to visit their page. Per-Favorite notification settings arrive with the notifications backend.
-              </Text>
-            </View>
-          </ScrollView>
-        )}
-      </Screen>
-    </SwipeBack>
+    <Page title="Following" onRefresh={res.reload} refreshing={res.loading}>
+      <View style={{ height: 46, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginTop: 8 }}>
+        <Ionicons name="search" size={18} color={colors.mute} />
+        <TextInput value={q} onChangeText={setQ} placeholder="Search Favorites you follow" placeholderTextColor={colors.dim} accessibilityLabel="Search following" style={{ flex: 1, color: colors.text, fontSize: 16 }} />
+      </View>
+      <View style={{ marginVertical: 12 }}>
+        <Pills value={f} onChange={setF} options={[{ value: 'all', label: `All${res.data?.total ? ' ' + res.data.total : ''}` }, ...(res.data?.live ? [{ value: 'live', label: `Live now ${res.data.live}` }] : []), ...(res.data?.categories || []).map((c) => ({ value: c, label: c }))]} />
+      </View>
+      {res.loading && !res.data ? <Loading /> : res.error ? <Failed message={res.error} onRetry={res.reload} /> : !items.length ? <EmptyState icon="heart-outline" title="Nobody here yet" body="Follow Favorites to see them here." /> : items.map((i) => {
+        const un = off[i.handle];
+        return (
+          <Pressable key={i.handle} onPress={() => router.push('/favorite/' + i.handle as any)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 66, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+            <Avatar name={i.displayName} uri={i.avatarUrl || undefined} size={44} />
+            <View style={{ flex: 1 }}><Text numberOfLines={1} style={{ color: colors.text, fontSize: 15.5, fontWeight: '700' }}>{i.displayName}</Text><Text numberOfLines={1} style={{ color: i.live ? colors.coral : colors.mute, fontSize: 12.5 }}>{i.subtitle}</Text></View>
+            <Pressable onPress={() => toggle(i.handle)} accessibilityRole="button" style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', backgroundColor: un ? colors.gold : colors.panel2 }}><Text style={{ color: un ? colors.onPrimary : colors.mute, fontSize: 13, fontWeight: '700' }}>{un ? 'Follow' : 'Following'}</Text></Pressable>
+          </Pressable>);
+      })}
+      <Text style={{ color: colors.dim, fontSize: 12.5, textAlign: 'center', marginTop: 14 }}>Tap a Favorite to change their notifications or mute them.</Text>
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: spacing.md },
-  h1: { fontSize: 18, fontWeight: '900', flex: 1, textAlign: 'center' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: radii.full, paddingHorizontal: 16, paddingVertical: 12 },
-  searchInput: { flex: 1, fontSize: 15, padding: 0 },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: spacing.md, marginBottom: spacing.xs },
-  chip: { borderWidth: 1.5, borderRadius: radii.full, paddingHorizontal: 18, paddingVertical: 9 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
-  rowMain: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
-  avatar: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#fff', fontWeight: '900', fontSize: 16 },
-  followPill: { borderRadius: radii.full, paddingHorizontal: 18, paddingVertical: 10 },
-  note: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderWidth: 1, borderRadius: radii.lg, padding: 12 },
-  noteText: { flex: 1, fontSize: 12, lineHeight: 18 },
-});
