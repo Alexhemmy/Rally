@@ -49,28 +49,9 @@ jobs:
         if: steps.token.outputs.available == 'true'
         run: npm install --ignore-scripts
 
-      - name: Link EAS Project & Deduplicate Config
+      - name: Ensure expo-updates is installed
         if: steps.token.outputs.available == 'true'
-        env:
-          EXPO_TOKEN: ${{ env.EXPO_TOKEN || secrets.EXPO_TOKEN }}
-        run: |
-          npx expo install expo-updates
-          eas init --account rally-devs --non-interactive --force
-          node -e '
-            const fs = require("fs");
-            const cfg = JSON.parse(fs.readFileSync("app.json", "utf8"));
-            if (cfg.expo?.ios?.associatedDomains) {
-              cfg.expo.ios.associatedDomains = [...new Set(cfg.expo.ios.associatedDomains)];
-            }
-            if (cfg.expo?.android?.intentFilters) {
-              const seen = new Set();
-              cfg.expo.android.intentFilters = cfg.expo.android.intentFilters.filter(f => {
-                const k = JSON.stringify(f);
-                return seen.has(k) ? false : seen.add(k);
-              });
-            }
-            fs.writeFileSync("app.json", JSON.stringify(cfg, null, 2));
-          '
+        run: npx expo install expo-updates
 
       - name: Publish Update & Generate Expo Go QR Code
         if: steps.token.outputs.available == 'true'
