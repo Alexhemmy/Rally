@@ -68,6 +68,35 @@ export default function Studio() {
             <Row icon="shield-checkmark-outline" title="Moderation" onPress={() => router.push('/dashboard/moderation' as any)} />
             <Row icon="card-outline" title="Payout account" onPress={() => router.push('/dashboard/payouts' as any)} last />
           </Group>
+          <Cap>Money and Gifts</Cap>
+          <Group>
+            <Row icon="cash-outline" title="Earnings" onPress={() => router.push('/dashboard/earnings' as any)} />
+            <Row icon="time-outline" title="Pending Points" onPress={() => router.push('/dashboard/pending-points' as any)} />
+            <Row icon="calendar-outline" title="Payout schedule" onPress={() => router.push('/dashboard/payout-schedule' as any)} />
+            <Row icon="swap-horizontal-outline" title="Cash-out rate" onPress={() => router.push('/dashboard/cashout-rate' as any)} />
+            <Row icon="sparkles-outline" title="Signature Gift" onPress={() => router.push('/dashboard/signature-gift' as any)} />
+            <Row icon="flash-outline" title="Limited drop" onPress={() => router.push('/dashboard/limited-drop' as any)} />
+          </Group>
+          <Cap>Your page and fans</Cap>
+          <Group>
+            <Row icon="pricetag-outline" title="Listings and store" onPress={() => router.push('/dashboard/listing' as any)} />
+            <Row icon="layers-outline" title="Supporter levels" onPress={() => router.push('/dashboard/supporter-levels' as any)} />
+            <Row icon="ribbon-outline" title="Award a badge" onPress={() => router.push('/dashboard/award-badge' as any)} />
+            <Row icon="star-outline" title="Picks" onPress={() => router.push('/dashboard/picks' as any)} />
+            <Row icon="film-outline" title="Fan Moments" onPress={() => router.push('/dashboard/fan-moments' as any)} />
+            <Row icon="notifications-outline" title="Alerts" onPress={() => router.push('/dashboard/alerts' as any)} />
+            <Row icon="link-outline" title="Links" onPress={() => router.push('/dashboard/links' as any)} />
+            <Row icon="share-social-outline" title="Share page" onPress={() => router.push('/dashboard/share-page' as any)} />
+            <Row icon="color-palette-outline" title="Page template" onPress={() => router.push('/dashboard/template' as any)} />
+            <Row icon="language-outline" title="Bio languages" onPress={() => router.push('/dashboard/bio-languages' as any)} />
+          </Group>
+          <Cap>Community and safety</Cap>
+          <Group>
+            <Row icon="chatbubbles-outline" title="Community tools" onPress={() => router.push('/dashboard/community-tools' as any)} />
+            <Row icon="people-circle-outline" title="Team and moderators" onPress={() => router.push('/dashboard/team' as any)} />
+            <Row icon="flame-outline" title="Beef Radar" onPress={() => router.push('/dashboard/beef-radar' as any)} />
+            <Row icon="hourglass-outline" title="Probation" onPress={() => router.push('/dashboard/probation' as any)} last />
+          </Group>
           <View style={{ marginTop: 14 }}><Note>Gifts never change your rank. Rankings use activity and community.</Note></View>
         </>
       )}
