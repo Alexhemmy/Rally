@@ -49,14 +49,13 @@ jobs:
         if: steps.token.outputs.available == 'true'
         run: npm install --ignore-scripts
 
-      - name: Ensure EAS Project & Updates Are Configured
+      - name: Link EAS Project
         if: steps.token.outputs.available == 'true'
         env:
           EXPO_TOKEN: ${{ env.EXPO_TOKEN || secrets.EXPO_TOKEN }}
         run: |
           npx expo install expo-updates
           eas init --account rally-devs --non-interactive --force
-          eas update:configure --platform all
 
       - name: Publish Update & Generate Expo Go QR Code
         if: steps.token.outputs.available == 'true'
