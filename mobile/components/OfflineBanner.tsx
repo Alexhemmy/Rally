@@ -79,7 +79,7 @@ export function OfflineBanner() {
 const styles = StyleSheet.create({
   anchor: {
     position: 'absolute',
-    top: 10,
+    top: 15,
     left: 16,
     right: 16,
     zIndex: 40,
