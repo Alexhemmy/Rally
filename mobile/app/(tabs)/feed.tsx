@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar, GradientButton } from '@/components/ui';
 import { VerifiedBadge } from '@/components/feed/PostCard';
 import { GiftTray } from '@/components/GiftTray';
+import { CommentsSheet } from '@/components/CommentsSheet';
 import { useTheme } from '@/components/ThemeProvider';
 import { useHaptics } from '@/hooks/useHaptics';
 import { api } from '@/lib/api';
@@ -22,7 +23,7 @@ type Tab = 'following' | 'rising';
 const BREAK_EVERY = 12;
 type Row = MomentView | { id: string; kind: 'break' };
 
-function MomentVideo({ uri, muted }: { uri: string; muted: boolean }) {
+function MomentVideo({ uri, muted, paused }: { uri: string; muted: boolean; paused: boolean }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = muted;
@@ -32,6 +33,11 @@ function MomentVideo({ uri, muted }: { uri: string; muted: boolean }) {
   useEffect(() => {
     player.muted = muted;
   }, [muted, player]);
+
+  useEffect(() => {
+    if (paused) player.pause();
+    else player.play();
+  }, [paused, player]);
 
   return (
     <VideoView
@@ -56,6 +62,8 @@ export default function MomentsTab() {
   const [giftFor, setGiftFor] = useState<MomentView | null>(null);
   const [liked, setLiked] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
+  const [paused, setPaused] = useState(false);
+  const [commentsFor, setCommentsFor] = useState<MomentView | null>(null);
 
   const load = useCallback(async (t: Tab) => {
     setLoading(true);
@@ -64,6 +72,7 @@ export default function MomentsTab() {
       const r = await api<{ moments: any[] }>(path, { skipAuth: t === 'rising' }).catch(() => api<{ moments: any[] }>('/api/feed/explore', { skipAuth: true }));
       setRows((r.moments || []).map(normalizeMoment));
       setCur(0);
+      setPaused(false);
     } catch { setRows([]); } finally { setLoading(false); }
   }, []);
   useFocusEffect(useCallback(() => { setFocused(true); load(tab); return () => setFocused(false); }, [tab, load]));
@@ -103,9 +112,9 @@ export default function MomentsTab() {
         <LinearGradient colors={[colorsArt[0], '#0C0D12']} style={{ position: 'absolute', inset: 0 } as any} />
         {!!m.mediaUrl && <Image source={{ uri: m.mediaUrl }} style={{ position: 'absolute', width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />}
         {m.kind === 'video' && !!m.videoUrl && active && prefs.autoplay !== 'off' && (
-          <MomentVideo uri={m.videoUrl} muted={!prefs.sound} />
+          <MomentVideo uri={m.videoUrl} muted={!prefs.sound} paused={paused} />
         )}
-        <Pressable onPress={() => router.push('/moments/' + m.id as any)} accessibilityRole="button" accessibilityLabel={`Open ${m.title}`} style={{ position: 'absolute', inset: 0 } as any} />
+        <Pressable onPress={() => setPaused((p) => !p)} accessibilityRole="button" accessibilityLabel={paused ? 'Play Moment' : 'Pause Moment'} style={{ position: 'absolute', inset: 0 } as any} />
         <LinearGradient colors={['transparent', 'rgba(0,0,0,0.8)']} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 320 }} />
         <View style={{ position: 'absolute', right: 12, bottom: 24, alignItems: 'center' }}>
           <Pressable onPress={() => router.push('/favorite/' + m.handle as any)} accessibilityRole="button" accessibilityLabel={`Open ${m.displayName}`} style={{ marginBottom: 20 }}>
@@ -113,9 +122,9 @@ export default function MomentsTab() {
             <View style={{ position: 'absolute', bottom: -7, alignSelf: 'center', width: 20, height: 20, borderRadius: 10, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="add" size={14} color="#fff" /></View>
           </Pressable>
           <Rail icon={liked[m.id] ? 'heart' : 'heart-outline'} color={liked[m.id] ? colors.coral : '#fff'} n={m.likes + (liked[m.id] ? 1 : 0)} label="Like" onPress={() => like(m)} />
-          <Rail icon="chatbubble-outline" n={m.comments} label="Comments" onPress={() => router.push('/moments/' + m.id as any)} />
+          <Rail icon="chatbubble-outline" n={m.comments} label="Comments" onPress={() => setCommentsFor(m)} />
           <Rail icon="gift" fill={colors.gold} n={m.gifts} label="Send a Gift" onPress={() => setGiftFor(m)} />
-          <Rail icon={m.saved ? 'bookmark' : 'bookmark-outline'} label="Save" onPress={() => router.push('/moments/' + m.id as any)} />
+          <Rail icon={m.saved ? 'bookmark' : 'bookmark-outline'} label="Save" onPress={() => { if (m.saved) return; setRows((l) => l.map((x) => (x.id === m.id ? { ...x, saved: true } : x))); api('/api/me/saved', { method: 'POST', body: JSON.stringify({ itemType: 'moment', itemId: m.id }) }).catch(() => setRows((l) => l.map((x) => (x.id === m.id ? { ...x, saved: false } : x)))); }} />
           <Rail icon="arrow-redo-outline" label="Share" onPress={() => Share.share({ message: `${m.title} on Rally` })} />
         </View>
         <View style={{ position: 'absolute', left: 16, right: 84, bottom: 24 }}>
@@ -183,6 +192,15 @@ export default function MomentsTab() {
           </Pressable>
         </View>
       </SafeAreaView>
+      <CommentsSheet
+        visible={!!commentsFor}
+        onClose={() => setCommentsFor(null)}
+        momentId={commentsFor?.id}
+        count={commentsFor?.comments ?? 0}
+        onCountChange={(n) => commentsFor && setRows((l) => l.map((x) => (x.id === commentsFor.id ? { ...x, comments: n } : x)))}
+        composerName={commentsFor?.displayName}
+        favoriteHandle={commentsFor?.handle}
+      />
       <GiftTray
         visible={!!giftFor}
         onClose={() => setGiftFor(null)}
