@@ -1,9 +1,10 @@
-/** New post (Text / Photo / Audio / Link / Poll) - Rally design (screen 171). Posts through the existing POST /api/moments. */
+/** New post (Text / Photo / Audio / Link / Poll) - Rally design (screen 171). Creates a Post (not a Moment) through POST /api/posts. Posts show in the Home Feed. */
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
+import { POSTS } from '@/lib/content';
 import { Page, Group, Row, HeaderLink, Pills, Note } from '@/components/studio/Kit';
 import { TextField } from '@/components/ui';
 import { AudienceSheet } from '@/components/AudienceSheet';
@@ -48,13 +49,13 @@ export default function NewPost() {
     setBusy(true);
     try {
       const tags = (text.match(/#\w+/g) || []).map((t) => t.slice(1));
-      const r: any = await api('/api/moments', { method: 'POST', body: JSON.stringify({
+      const r: any = await api(POSTS.create, { method: 'POST', body: JSON.stringify({
         title: text.trim().slice(0, 80), description: text.trim(), categoryTag: tags[0],
-        postType: kind, // TODO(api): non-video post types
+        postType: kind, // TODO(api): /api/posts is assumed; see lib/content.ts
         mediaUrl: media?.url, mediaType: media?.type, linkUrl: kind === 'link' ? link.trim() : undefined,
         pollOptions: kind === 'poll' ? opts.map((o) => o.trim()).filter(Boolean) : undefined,
         audience: who.toLowerCase(), replyAudience: replies.toLowerCase() }) });
-      router.replace({ pathname: '/moments/live', params: { id: r?.moment?.id || r?.id || '' } } as any);
+      router.replace({ pathname: '/post/[id]', params: { id: r?.post?.id || r?.id || '' } } as any);
     } catch (e: any) { Alert.alert('Could not post', e.message || 'Try again.'); } finally { setBusy(false); }
   }
 

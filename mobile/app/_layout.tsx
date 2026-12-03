@@ -160,6 +160,7 @@ function RootStack() {
         <Stack.Screen name="purchases" options={{ headerShown: false }} />
         <Stack.Screen name="report-comment" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
         <Stack.Screen name="screens" options={{ headerShown: false }} />
+        <Stack.Screen name="post/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="gift-sent" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="new-post" options={{ headerShown: false }} />
         <Stack.Screen name="auto-translate" options={{ headerShown: false }} />

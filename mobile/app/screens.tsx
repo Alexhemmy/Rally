@@ -79,6 +79,7 @@ const GROUPS: [string, string[]][] = [
   ['pin-message', ['/pin-message']],
   ['poll', ['/poll/[id]']],
   ['predictions', ['/predictions']],
+  ['post', ['/post/[id]']],
   ['privacy', ['/privacy']],
   ['privacy-safety', ['/privacy-safety']],
   ['profile', ['/profile']],
