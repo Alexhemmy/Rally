@@ -2,7 +2,7 @@
  * Plays only the visible item, never loops forever past a break card (PRD: no infinite autoplay).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Image, Pressable, Share, Text, View } from 'react-native';
+import { Animated, FlatList, Image, Pressable, Share, Text, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -64,6 +64,27 @@ export default function MomentsTab() {
   const [loading, setLoading] = useState(true);
   const [paused, setPaused] = useState(false);
   const [commentsFor, setCommentsFor] = useState<MomentView | null>(null);
+  const [burst, setBurst] = useState<{ momentId: string; key: number } | null>(null);
+  const lastTap = useRef(0);
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const burstAnim = useRef(new Animated.Value(0)).current;
+
+  /** Single tap toggles playback; double tap likes the Moment. */
+  function onReelTap(m: MomentView) {
+    const now = Date.now();
+    if (now - lastTap.current < 300) {
+      if (tapTimer.current) clearTimeout(tapTimer.current);
+      lastTap.current = 0;
+      if (!liked[m.id]) like(m);
+      setBurst({ momentId: m.id, key: now });
+      burstAnim.setValue(0);
+      Animated.timing(burstAnim, { toValue: 1, duration: 650, useNativeDriver: true }).start(() => setBurst(null));
+    } else {
+      lastTap.current = now;
+      if (tapTimer.current) clearTimeout(tapTimer.current);
+      tapTimer.current = setTimeout(() => setPaused((p) => !p), 300);
+    }
+  }
 
   const load = useCallback(async (t: Tab) => {
     setLoading(true);
@@ -115,7 +136,12 @@ export default function MomentsTab() {
           // Adjacent items mount preloaded but paused; only the visible reel plays.
           <MomentVideo uri={m.videoUrl} muted={!prefs.sound} paused={paused || !active} />
         )}
-        <Pressable onPress={() => setPaused((p) => !p)} accessibilityRole="button" accessibilityLabel={paused ? 'Play Moment' : 'Pause Moment'} style={{ position: 'absolute', inset: 0 } as any} />
+        <Pressable onPress={() => onReelTap(m)} accessibilityRole="button" accessibilityLabel={paused ? 'Play Moment' : 'Pause Moment'} style={{ position: 'absolute', inset: 0 } as any} />
+        {burst?.momentId === m.id && (
+          <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', opacity: burstAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 0] }), transform: [{ scale: burstAnim.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0.6, 1.25, 1.6] }) }] } as any}>
+            <Ionicons name="heart" size={110} color={colors.coral} />
+          </Animated.View>
+        )}
         <LinearGradient colors={['transparent', 'rgba(0,0,0,0.8)']} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 320 }} />
         <View style={{ position: 'absolute', right: 12, bottom: 24, alignItems: 'center' }}>
           <Pressable onPress={() => router.push('/favorite/' + m.handle as any)} accessibilityRole="button" accessibilityLabel={`Open ${m.displayName}`} style={{ marginBottom: 20 }}>
