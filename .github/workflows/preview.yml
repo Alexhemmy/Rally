@@ -1,0 +1,84 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  # BUNDLE SMOKE CHECK — verifies every screen compiles cleanly
+  mobile-bundle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Mobile Dependencies
+        run: npm install --ignore-scripts
+      - name: Bundle the app (Metro export — fails on any broken screen)
+        run: npx expo export --platform android --output-dir dist-check
+        env:
+          CI: "1"
+      - name: Upload bundle artifact (debug aid)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-android-bundle
+          path: mobile/dist-check
+          retention-days: 3
+
+  # PUBLISH EAS UPDATE — generates an Expo Go QR code without building an APK
+  mobile-expo-go-preview:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check EXPO_TOKEN is available
+        id: token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_TOKEN_ALT: ${{ vars.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ] && [ -z "$EXPO_TOKEN_ALT" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::EXPO_TOKEN not found — skipping EAS Update."
+          elif [ -z "$EXPO_TOKEN" ]; then
+            echo "EXPO_TOKEN=$EXPO_TOKEN_ALT" >> "$GITHUB_ENV"
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Expo & EAS CLI
+        if: steps.token.outputs.available == 'true'
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ env.EXPO_TOKEN || secrets.EXPO_TOKEN }}
+
+      - name: Install Mobile Dependencies
+        if: steps.token.outputs.available == 'true'
+        run: npm install --ignore-scripts
+
+      - name: Publish Update & Generate Expo Go QR Code
+        if: steps.token.outputs.available == 'true'
+        uses: expo/expo-github-action/preview@v8
+        with:
+          command: eas update --auto
+          qr-target: expo-go
+          working-directory: mobile
