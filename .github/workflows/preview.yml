@@ -57,12 +57,22 @@ jobs:
           npx expo install expo-updates
           eas init --account rally-devs --non-interactive --force
 
+      - name: Diagnose EAS auth and project link
+        if: steps.token.outputs.available == 'true'
+        env:
+          EXPO_TOKEN: ${{ env.EXPO_TOKEN || secrets.EXPO_TOKEN }}
+        run: |
+          echo "Logged in as: $(eas whoami 2>&1)"
+          eas project:info --non-interactive 2>&1 | head -40 || echo '::warning::eas project:info failed - check the token account matches rally-devs'
+          echo '--- app.json eas link ---'
+          grep -o '"projectId"[^,}]*' app.json || echo '::warning::app.json has no extra.eas.projectId - eas init did not link the project'
+
       - name: Publish Update & Generate Expo Go QR Code
         if: steps.token.outputs.available == 'true'
         uses: expo/expo-github-action/preview@v8
         env:
           EXPO_TOKEN: ${{ env.EXPO_TOKEN || secrets.EXPO_TOKEN }}
         with:
-          command: eas update --auto
+          command: eas update --auto --non-interactive
           qr-target: expo-go
           working-directory: mobile
