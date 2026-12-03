@@ -103,7 +103,21 @@ import { Screen } from '@/components/Screen';
 import { TopBar } from '@/components/ui';
 
 /** Page shell: top bar, scrolling body, optional pinned footer. */
+import { useEmbedded } from '@/lib/embed';
 export function Page({ title, right, children, footer, onRefresh, refreshing, onBack, hideBack }: { title?: string; right?: ReactNode; children: ReactNode; footer?: ReactNode; onRefresh?: () => void; refreshing?: boolean; onBack?: () => void; hideBack?: boolean }) {
+  const embedded = useEmbedded();
+  if (embedded) {
+    return (
+      <View style={{ flex: 1 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20, paddingHorizontal: 18 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}>
+          {right ? <View style={{ alignItems: 'flex-end', minHeight: 36, justifyContent: 'center' }}>{right}</View> : null}
+          {children}
+        </ScrollView>
+        {footer}
+      </View>
+    );
+  }
   return (
     <Screen edges={['top', 'left', 'right', 'bottom']} enableRefresh={false}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
