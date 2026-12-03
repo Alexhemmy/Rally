@@ -150,6 +150,16 @@ function RootStack() {
         <Stack.Screen name="giveaways/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="giveaways/new" options={{ headerShown: false }} />
         <Stack.Screen name="giveaways/results/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="fandom-battle" options={{ headerShown: false }} />
+        <Stack.Screen name="rally-score" options={{ headerShown: false }} />
+        <Stack.Screen name="dashboard/community-tools" options={{ headerShown: false }} />
+        <Stack.Screen name="notification-settings" options={{ headerShown: false }} />
+        <Stack.Screen name="spending-limits" options={{ headerShown: false }} />
+        <Stack.Screen name="payment-result" options={{ headerShown: false }} />
+        <Stack.Screen name="your-data" options={{ headerShown: false }} />
+        <Stack.Screen name="purchases" options={{ headerShown: false }} />
+        <Stack.Screen name="report-comment" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
+        <Stack.Screen name="screens" options={{ headerShown: false }} />
         <Stack.Screen name="gift-sent" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="new-post" options={{ headerShown: false }} />
         <Stack.Screen name="auto-translate" options={{ headerShown: false }} />

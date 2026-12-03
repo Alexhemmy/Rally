@@ -44,6 +44,23 @@ const ACCOUNT_LINKS = [
   { href: '/search', label: 'Search' },
   { href: '/security', label: 'Security' },
   { href: '/permissions', label: 'App permissions' },
+  { href: '/spending-limits', label: 'Spending limits' },
+  { href: '/notification-settings', label: 'Notification settings' },
+  { href: '/purchases', label: 'Memberships, orders and library' },
+  { href: '/your-data', label: 'Your data' },
+  { href: '/badges', label: 'Badges' },
+  { href: '/rally-score', label: 'Rally Score' },
+  { href: '/compare', label: 'Compare Favorites' },
+  { href: '/fandom-battle', label: 'Fandom Battle' },
+  { href: '/giveaways', label: 'Giveaways' },
+  { href: '/giveaways/score', label: 'Giveaway trust score' },
+  { href: '/giving/board', label: 'Giving board' },
+  { href: '/rivalries/trophies', label: 'Rivalry trophies' },
+  { href: '/teens/safe-mode', label: 'Safe mode (under 18)' },
+  { href: '/specialty', label: 'Specialties' },
+  { href: '/teens/parent-view', label: 'Parent view' },
+  ...(__DEV__ ? [{ href: '/screens', label: 'All screens (dev)' }] : []),
+  { href: '/giving/pledge', label: 'My pledges' },
 ];
 
 const HELP_LINKS = [
