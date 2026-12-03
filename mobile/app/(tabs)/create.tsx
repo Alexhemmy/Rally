@@ -1,5 +1,5 @@
 /** Create slot
- * Center tab (+) routes to the Moment composer.
+ * Center tab (+) opens the Post / Moment chooser (CreateSheet).
  * This screen is only a deep-link safety net.
  */
 import { Redirect } from 'expo-router';
