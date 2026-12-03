@@ -55,7 +55,7 @@ jobs:
           EXPO_TOKEN: ${{ env.EXPO_TOKEN || secrets.EXPO_TOKEN }}
         run: |
           npx expo install expo-updates
-          eas init --account rally-dev --non-interactive --force
+          eas init --account rally-devs --non-interactive --force
           eas update:configure --platform all
 
       - name: Publish Update & Generate Expo Go QR Code
