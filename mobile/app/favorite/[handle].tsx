@@ -54,6 +54,11 @@ export default function FavoriteProfile() {
             <View><GradientButton label={follow ? 'Following' : 'Follow'} variant="secondary" onPress={toggleFollow} /></View>
           </View>
           {!authed && <Text style={{ color: colors.mute, fontSize: 12.5, textAlign: 'center', marginTop: 8 }}>Following is free. No payment to join.</Text>}
+          <View style={{ marginTop: 10 }}><Group>
+            <Row icon="chatbubbles-outline" title="Community room" onPress={() => router.push('/community/room/' + handle as any)} />
+            <Row icon="trophy-outline" title="Top supporters" onPress={() => router.push('/supporters/' + handle as any)} />
+            <Row icon="git-compare-outline" title="Compare" onPress={() => router.push('/compare?handles=' + handle as any)} last />
+          </Group></View>
           {f?.fanClubActive && <View style={{ marginTop: 10 }}><Group><Row icon="ribbon-outline" title="Fan Club" body="Join for perks and early access" onPress={() => router.push('/fan-club/' + handle as any)} last /></Group></View>}
           {!!(mom.data?.moments || []).length && (<>
             <Cap>Moments</Cap>
