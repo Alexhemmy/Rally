@@ -49,9 +49,17 @@ jobs:
         if: steps.token.outputs.available == 'true'
         run: npm install --ignore-scripts
 
-      - name: Ensure expo-updates is installed
+      - name: Prepare Expo Go Preview Config
         if: steps.token.outputs.available == 'true'
-        run: npx expo install expo-updates
+        run: |
+          npx expo install expo-updates
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            if (cfg.expo?.ios?.associatedDomains) delete cfg.expo.ios.associatedDomains;
+            if (cfg.expo?.android?.intentFilters) delete cfg.expo.android.intentFilters;
+            fs.writeFileSync("app.json", JSON.stringify(cfg, null, 2));
+          '
 
       - name: Publish Update & Generate Expo Go QR Code
         if: steps.token.outputs.available == 'true'
