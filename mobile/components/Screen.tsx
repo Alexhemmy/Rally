@@ -3,6 +3,7 @@
  * keyboard avoidance, and haptic feedback on refresh complete.
  * Fully responsive and tablet-aware.
  */
+import { useEmbedded } from '@/lib/embed';
 import { ReactNode, useCallback, useState } from 'react';
 import {
   ScrollView,
@@ -45,8 +46,10 @@ export function Screen({
   padded = true,
   enableRefresh = true,
   contentStyle,
-  edges = ['left', 'right'],
+  edges: edgesProp = ['left', 'right'],
 }: ScreenProps) {
+  const embedded = useEmbedded();
+  const edges = embedded ? (['left', 'right'] as const).slice() as ('left' | 'right')[] : edgesProp;
   const { horizontalPad, contentMax, isTablet } = useLayout();
   const { colors } = useTheme();
   const { refreshComplete } = useHaptics();
