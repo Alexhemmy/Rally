@@ -1,9 +1,11 @@
 /** Tabs layout - Rally design
- * Home · Moments · [+ create] · Inbox · Me
+ * Home (Feed + Discover/Rankings/Rivalries/Giveaways/Giving/Live) · Moments · [+ Post or Moment] · Inbox · Me
  * Full-width 86 px bar, translucent ink, 1 px top border. Active gold, inactive mute.
  * Wallet stays routable (from Me) but is not a tab.
  */
+import { useState } from 'react';
 import { Redirect, Tabs, useRouter } from 'expo-router';
+import { CreateSheet } from '@/components/CreateSheet';
 import { Pressable, View, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -30,6 +32,7 @@ export default function TabsLayout() {
   const { session, loading } = useSession();
   const { colors, isDark } = useTheme();
   const router = useRouter();
+  const [creating, setCreating] = useState(false);
 
   if (loading) return null;
   if (!session) return <Redirect href="/login" />;
@@ -37,6 +40,7 @@ export default function TabsLayout() {
   const translucent = isDark ? 'rgba(12,13,18,0.92)' : 'rgba(246,244,239,0.92)';
 
   return (
+    <>
     <Tabs
       screenOptions={{
         headerStyle: { backgroundColor: colors.ink },
@@ -88,8 +92,8 @@ export default function TabsLayout() {
           tabBarIcon: () => null,
           tabBarButton: () => (
             <Pressable
-              onPress={() => router.push('/record')}
-              accessibilityLabel="Create a Moment"
+              onPress={() => setCreating(true)}
+              accessibilityLabel="Create a Post or Moment"
               accessibilityRole="button"
               style={({ pressed }) => [styles.createWrap, pressed && { opacity: 0.88 }]}
             >
@@ -129,6 +133,8 @@ export default function TabsLayout() {
       {/* Reachable from Me, not a tab */}
       <Tabs.Screen name="wallet" options={{ href: null, title: 'Wallet' }} />
     </Tabs>
+    <CreateSheet visible={creating} onClose={() => setCreating(false)} />
+    </>
   );
 }
 

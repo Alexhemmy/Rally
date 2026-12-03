@@ -2,10 +2,11 @@
  * Feed with For you · Following · Rising · Live. Newest first, no infinite autoplay.
  * States: loading skeleton, empty, offline (saved posts), all caught up.
  */
+import type { ComponentType } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GradientButton, Note } from '@/components/ui';
 import { RallyLockup } from '@/components/RallyMark';
@@ -15,11 +16,17 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { useNetwork } from '@/hooks/useNetwork';
 import { api, getToken } from '@/lib/api';
 import { storage } from '@/lib/storage';
-import { MomentView, normalizePost } from '@/lib/moments';
-import { CommentsSheet } from '@/components/CommentsSheet';
+import { MomentView, normalizeMoment } from '@/lib/moments';
 import { PostCard } from '@/components/feed/PostCard';
 import { GiftTray } from '@/components/GiftTray';
 import { CoachTip } from '@/components/CoachTip';
+import { EmbedProvider } from '@/lib/embed';
+import { POSTS, isMomentLike } from '@/lib/content';
+import Discover from '../discover';
+import Rankings from '../rankings/index';
+import Rivalries from '../rivalries/index';
+import Giveaways from '../giveaways/index';
+import Giving from '../giving/index';
 import { NotInterestedSheet, PostOptionsSheet, SaveSheet, ShareSheet } from '@/components/feed/Sheets';
 
 type Tab = 'foryou' | 'following' | 'rising' | 'live';
@@ -29,7 +36,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'rising', label: 'Rising' },
   { id: 'live', label: 'Live' },
 ];
-const CACHE = (t: Tab) => 'rally_feed_cache_' + t;
+const CACHE = (t: Tab) => 'rally_posts_cache_' + t;
 const QUICK = ['Gospel', 'Afrobeats', 'Comedy'];
 
 function Skeleton() {
@@ -51,7 +58,7 @@ function Skeleton() {
   );
 }
 
-export default function HomeTab() {
+function FeedPanel() {
   const { colors } = useTheme();
   const router = useRouter();
   const { impact } = useHaptics();
@@ -70,31 +77,29 @@ export default function HomeTab() {
   const [hiding, setHiding] = useState<MomentView | null>(null);
   const [undo, setUndo] = useState<MomentView | null>(null);
   const [original, setOriginal] = useState<Record<string, boolean>>({});
-  const [commentsFor, setCommentsFor] = useState<MomentView | null>(null);
   const undoTimer = useRef<any>(null);
 
   const load = useCallback(async (t: Tab, pull = false) => {
     if (t === 'live') return;
     pull ? setRefreshing(true) : setLoading(true);
     try {
-      // Home shows POSTS (photo/text/poll uploads). Moments (reels) live in the Moments tab.
-      const path = t === 'following' ? '/api/posts/feed' : '/api/posts/discover';
-      let res: { posts: any[] };
+      // Posts only (see lib/content.ts). TODO(api): /api/feed/posts/* is assumed. Videos are never shown here: they belong to the Moments tab.
+      let res: { posts?: any[]; moments?: any[] };
       try {
-        res = await api<{ posts: any[] }>(path, t === 'foryou' || t === 'rising' ? { skipAuth: true } : {});
+        res = await api<{ posts?: any[]; moments?: any[] }>(POSTS.feed(t as any), t === 'rising' ? { skipAuth: true } : {});
       } catch (e) {
         if (t !== 'following') throw e;
-        res = await api<{ posts: any[] }>('/api/posts/discover', { skipAuth: true });
+        res = await api<{ posts?: any[]; moments?: any[] }>(POSTS.feed('foryou'));
       }
-      const list = (res.posts || []).map(normalizePost);
-      setItems(list);
+      const raw = (res.posts || res.moments || []).filter((x: any) => !isMomentLike(normalizeMoment(x)));
+      setItems(raw.map(normalizeMoment));
       setOfflineShown(false);
-      storage.setString(CACHE(t), JSON.stringify(res.posts || []));
+      storage.setString(CACHE(t), JSON.stringify(raw));
     } catch {
       // Network or server problem: show saved posts
       const saved = await storage.getString(CACHE(t));
       if (saved) {
-        try { setItems(JSON.parse(saved).map(normalizePost)); } catch { setItems([]); }
+        try { setItems(JSON.parse(saved).map(normalizeMoment)); } catch { setItems([]); }
         setOfflineShown(true);
       } else {
         setItems([]);
@@ -120,9 +125,8 @@ export default function HomeTab() {
   const toggleLike = (m: MomentView) => {
     impact('light');
     setItems((l) => l.map((x) => (x.id === m.id ? { ...x, likes: x.likes + 1 } : x)));
-    api<{ reacted: boolean; reactionCount: number }>(`/api/posts/${m.id}/react`, { method: 'POST' })
-      .then((r) => setItems((l) => l.map((x) => (x.id === m.id ? { ...x, likes: r.reactionCount } : x))))
-      .catch(() => setItems((l) => l.map((x) => (x.id === m.id ? { ...x, likes: Math.max(0, x.likes - 1) } : x))));
+    // TODO(api): like endpoint is assumed
+    api(POSTS.like(m.id), { method: 'POST' }).catch(() => setItems((l) => l.map((x) => (x.id === m.id ? { ...x, likes: Math.max(0, x.likes - 1) } : x))));
   };
 
   function hide(m: MomentView, reason: string | null, muteDays?: number) {
@@ -132,7 +136,7 @@ export default function HomeTab() {
     clearTimeout(undoTimer.current);
     undoTimer.current = setTimeout(() => setUndo(null), 5000);
     // TODO(api): feedback and mute endpoints are assumed
-    api(`/api/posts/${m.id}/not-interested`, { method: 'POST', body: JSON.stringify({ reason, muteDays }) }).catch(() => {});
+    api(POSTS.hide(m.id), { method: 'POST', body: JSON.stringify({ reason, muteDays }) }).catch(() => {});
   }
   function undoHide() {
     if (!undo) return;
@@ -142,16 +146,6 @@ export default function HomeTab() {
 
   const header = useMemo(() => (
     <View>
-      <View style={[styles.top, { paddingHorizontal: horizontalPad }]}>
-        <RallyLockup size={24} />
-        <View style={{ flex: 1 }} />
-        <Pressable onPress={() => router.push('/search' as any)} accessibilityRole="button" accessibilityLabel="Search" style={styles.hit}>
-          <Ionicons name="search-outline" size={23} color={colors.text} />
-        </Pressable>
-        <Pressable onPress={() => router.push('/notifications' as any)} accessibilityRole="button" accessibilityLabel="Notifications" style={styles.hit}>
-          <Ionicons name="notifications-outline" size={23} color={colors.text} />
-        </Pressable>
-      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: horizontalPad, paddingBottom: 10 }} style={{ flexGrow: 0 }}>
         {TABS.map((t) => {
           const on = t.id === tab;
@@ -177,7 +171,7 @@ export default function HomeTab() {
     <View style={styles.empty}>
       <View style={[styles.emptyIcon, { backgroundColor: colors.panel, borderColor: colors.line }]}><Ionicons name="people-outline" size={34} color={colors.gold} /></View>
       <Text style={[styles.emptyTitle, { color: colors.text }]} accessibilityRole="header">{tab === 'following' ? 'Your feed is quiet' : 'Nothing here yet'}</Text>
-      <Text style={[styles.emptyBody, { color: colors.mute }]}>Follow a few Favorites and their Moments and posts show up here.</Text>
+      <Text style={[styles.emptyBody, { color: colors.mute }]}>Follow a few Favorites and their posts show up here. Moments have their own tab.</Text>
       <View style={styles.quick}>
         {QUICK.map((q) => (
           <Pressable key={q} onPress={() => router.push({ pathname: '/search', params: { q } } as any)} style={[styles.quickChip, { borderColor: colors.line, backgroundColor: colors.panel }]}>
@@ -209,7 +203,7 @@ export default function HomeTab() {
   ) : null;
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.ink }}>
+    <View style={{ flex: 1, backgroundColor: colors.ink }}>
       <FlatList
         data={items}
         keyExtractor={(m) => m.id}
@@ -225,7 +219,7 @@ export default function HomeTab() {
               m={item}
               onOpen={open}
               onProfile={(m) => router.push('/favorite/' + m.handle as any)}
-              onComments={(m) => setCommentsFor(m)}
+              onComments={(m) => router.push({ pathname: '/post/' + m.id, params: { focus: 'comments' } } as any)}
               onGift={(m) => setGiftFor(m)}
               onLike={toggleLike}
               onSave={setSaving}
@@ -249,15 +243,6 @@ export default function HomeTab() {
         </View>
       )}
 
-      <CommentsSheet
-        visible={!!commentsFor}
-        onClose={() => setCommentsFor(null)}
-        postId={commentsFor?.id}
-        count={commentsFor?.comments ?? 0}
-        onCountChange={(n) => commentsFor && setItems((l) => l.map((x) => (x.id === commentsFor.id ? { ...x, comments: n } : x)))}
-        composerName={commentsFor?.displayName}
-        favoriteHandle={commentsFor?.handle}
-      />
       <GiftTray visible={!!giftFor} onClose={() => setGiftFor(null)} handle={giftFor?.handle || ''} name={giftFor?.displayName || ''} context={giftFor?.title ? 'During ' + giftFor.title : undefined} momentId={giftFor?.id} />
       <PostOptionsSheet
         m={options}
@@ -271,10 +256,66 @@ export default function HomeTab() {
         onReport={() => router.push('/support' as any)}
         onDelete={(options as any)?.mine ? () => router.push({ pathname: '/delete-post', params: { id: options!.id } } as any) : undefined} // TODO(api): set `mine` in normalizeMoment when the author is the signed-in user
       />
-      <CoachTip id="home" steps={['Tap + to post a Moment. You can also go live from here.', 'Moments shows short videos from Favorites you follow.', 'Inbox keeps Gifts, replies and updates in one place.']} />
+      <CoachTip id="home" steps={['Tap + to write a Post or record a Moment. You can also go live from here.', 'Feed shows posts. Moments is a separate tab for short videos.', 'Inbox keeps Gifts, replies and updates in one place.']} />
       <ShareSheet m={sharing} onClose={() => setSharing(null)} />
       <SaveSheet m={saving} onClose={() => setSaving(null)} onSaved={() => saving && setItems((l) => l.map((x) => (x.id === saving.id ? { ...x, saved: true } : x)))} />
       <NotInterestedSheet m={hiding} onClose={() => setHiding(null)} onDone={(r, d) => hiding && hide(hiding, r, d)} />
+    </View>
+  );
+}
+
+type Hub = 'feed' | 'discover' | 'rankings' | 'rivalries' | 'giveaways' | 'giving' | 'live';
+const HUBS: { id: Hub; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'feed', label: 'Feed', icon: 'newspaper-outline' },
+  { id: 'discover', label: 'Discover', icon: 'compass-outline' },
+  { id: 'rankings', label: 'Rankings', icon: 'trophy-outline' },
+  { id: 'rivalries', label: 'Rivalries', icon: 'flame-outline' },
+  { id: 'giveaways', label: 'Giveaways', icon: 'gift-outline' },
+  { id: 'giving', label: 'Giving', icon: 'heart-outline' },
+  { id: 'live', label: 'Live', icon: 'radio-outline' },
+];
+const PANES: Partial<Record<Hub, ComponentType>> = { discover: Discover, rankings: Rankings, rivalries: Rivalries, giveaways: Giveaways, giving: Giving };
+
+/** Home hub: Feed (posts) plus Discover, Rankings, Rivalries, Giveaways, Giving and Live as top tabs. Open one directly with /(tabs)/home?hub=giveaways. */
+export default function HomeTab() {
+  const { colors } = useTheme();
+  const router = useRouter();
+  const { impact } = useHaptics();
+  const { horizontalPad } = useLayout();
+  const params = useLocalSearchParams<{ hub?: string }>();
+  const [hub, setHub] = useState<Hub>('feed');
+  useEffect(() => { const h = String(params.hub || ''); if (HUBS.some((x) => x.id === h && x.id !== 'live')) setHub(h as Hub); }, [params.hub]);
+  const Pane = PANES[hub];
+  function pick(h: Hub) {
+    if (h === 'live') return router.push('/live' as any);
+    impact('selection'); setHub(h);
+  }
+  return (
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.ink }}>
+      <View style={[styles.top, { paddingHorizontal: horizontalPad }]}>
+        <RallyLockup size={24} />
+        <View style={{ flex: 1 }} />
+        <Pressable onPress={() => router.push('/search' as any)} accessibilityRole="button" accessibilityLabel="Search" style={styles.hit}>
+          <Ionicons name="search-outline" size={23} color={colors.text} />
+        </Pressable>
+        <Pressable onPress={() => router.push('/notifications' as any)} accessibilityRole="button" accessibilityLabel="Notifications" style={styles.hit}>
+          <Ionicons name="notifications-outline" size={23} color={colors.text} />
+        </Pressable>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: colors.line }} contentContainerStyle={{ paddingHorizontal: horizontalPad, gap: 22 }}>
+        {HUBS.map((h) => {
+          const on = h.id === hub;
+          return (
+            <Pressable key={h.id} onPress={() => pick(h.id)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={h.label}
+              style={{ minHeight: 44, justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: on ? colors.gold : 'transparent' }}>
+              <Text style={{ color: on ? colors.text : colors.mute, fontSize: 15, fontWeight: on ? '800' : '600' }}>{h.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <View style={{ flex: 1 }}>
+        {Pane ? <EmbedProvider value><Pane /></EmbedProvider> : <FeedPanel />}
+      </View>
     </SafeAreaView>
   );
 }
