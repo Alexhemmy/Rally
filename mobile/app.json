@@ -12,7 +12,13 @@
     },
     "updates": {
       "enabled": true,
-      "fallbackToCacheTimeout": 0
+      "fallbackToCacheTimeout": 0,
+      "url": "https://expo.dev"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "d5358fae-b1da-433a-a62c-2cf10a4ff626"
+      }
     },
     "ios": {
       "supportsTablet": true,
