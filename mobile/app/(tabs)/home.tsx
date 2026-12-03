@@ -15,7 +15,8 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { useNetwork } from '@/hooks/useNetwork';
 import { api, getToken } from '@/lib/api';
 import { storage } from '@/lib/storage';
-import { MomentView, normalizeMoment } from '@/lib/moments';
+import { MomentView, normalizePost } from '@/lib/moments';
+import { CommentsSheet } from '@/components/CommentsSheet';
 import { PostCard } from '@/components/feed/PostCard';
 import { GiftTray } from '@/components/GiftTray';
 import { CoachTip } from '@/components/CoachTip';
@@ -69,30 +70,31 @@ export default function HomeTab() {
   const [hiding, setHiding] = useState<MomentView | null>(null);
   const [undo, setUndo] = useState<MomentView | null>(null);
   const [original, setOriginal] = useState<Record<string, boolean>>({});
+  const [commentsFor, setCommentsFor] = useState<MomentView | null>(null);
   const undoTimer = useRef<any>(null);
 
   const load = useCallback(async (t: Tab, pull = false) => {
     if (t === 'live') return;
     pull ? setRefreshing(true) : setLoading(true);
     try {
-      const path = t === 'foryou' ? '/api/feed/for-you' : t === 'following' ? '/api/feed/following' : '/api/feed/explore';
-      // TODO(api): /api/feed/following is assumed. If it is missing we fall back to for-you.
-      let res: { moments: any[] };
+      // Home shows POSTS (photo/text/poll uploads). Moments (reels) live in the Moments tab.
+      const path = t === 'following' ? '/api/posts/feed' : '/api/posts/discover';
+      let res: { posts: any[] };
       try {
-        res = await api<{ moments: any[] }>(path, t === 'rising' ? { skipAuth: true } : {});
+        res = await api<{ posts: any[] }>(path, t === 'foryou' || t === 'rising' ? { skipAuth: true } : {});
       } catch (e) {
         if (t !== 'following') throw e;
-        res = await api<{ moments: any[] }>('/api/feed/for-you');
+        res = await api<{ posts: any[] }>('/api/posts/discover', { skipAuth: true });
       }
-      const list = (res.moments || []).map(normalizeMoment);
+      const list = (res.posts || []).map(normalizePost);
       setItems(list);
       setOfflineShown(false);
-      storage.setString(CACHE(t), JSON.stringify(res.moments || []));
+      storage.setString(CACHE(t), JSON.stringify(res.posts || []));
     } catch {
       // Network or server problem: show saved posts
       const saved = await storage.getString(CACHE(t));
       if (saved) {
-        try { setItems(JSON.parse(saved).map(normalizeMoment)); } catch { setItems([]); }
+        try { setItems(JSON.parse(saved).map(normalizePost)); } catch { setItems([]); }
         setOfflineShown(true);
       } else {
         setItems([]);
@@ -114,12 +116,13 @@ export default function HomeTab() {
     setTab(t);
   }
 
-  const open = (m: MomentView) => router.push('/moments/' + m.id as any);
+  const open = (m: MomentView) => router.push('/post/' + m.id as any);
   const toggleLike = (m: MomentView) => {
     impact('light');
     setItems((l) => l.map((x) => (x.id === m.id ? { ...x, likes: x.likes + 1 } : x)));
-    // TODO(api): like endpoint is assumed
-    api(`/api/moments/${m.id}/like`, { method: 'POST' }).catch(() => setItems((l) => l.map((x) => (x.id === m.id ? { ...x, likes: Math.max(0, x.likes - 1) } : x))));
+    api<{ reacted: boolean; reactionCount: number }>(`/api/posts/${m.id}/react`, { method: 'POST' })
+      .then((r) => setItems((l) => l.map((x) => (x.id === m.id ? { ...x, likes: r.reactionCount } : x))))
+      .catch(() => setItems((l) => l.map((x) => (x.id === m.id ? { ...x, likes: Math.max(0, x.likes - 1) } : x))));
   };
 
   function hide(m: MomentView, reason: string | null, muteDays?: number) {
@@ -129,7 +132,7 @@ export default function HomeTab() {
     clearTimeout(undoTimer.current);
     undoTimer.current = setTimeout(() => setUndo(null), 5000);
     // TODO(api): feedback and mute endpoints are assumed
-    api(`/api/moments/${m.id}/not-interested`, { method: 'POST', body: JSON.stringify({ reason, muteDays }) }).catch(() => {});
+    api(`/api/posts/${m.id}/not-interested`, { method: 'POST', body: JSON.stringify({ reason, muteDays }) }).catch(() => {});
   }
   function undoHide() {
     if (!undo) return;
@@ -222,7 +225,7 @@ export default function HomeTab() {
               m={item}
               onOpen={open}
               onProfile={(m) => router.push('/favorite/' + m.handle as any)}
-              onComments={(m) => router.push({ pathname: '/moments/' + m.id, params: { focus: 'comments' } } as any)}
+              onComments={(m) => setCommentsFor(m)}
               onGift={(m) => setGiftFor(m)}
               onLike={toggleLike}
               onSave={setSaving}
@@ -246,6 +249,15 @@ export default function HomeTab() {
         </View>
       )}
 
+      <CommentsSheet
+        visible={!!commentsFor}
+        onClose={() => setCommentsFor(null)}
+        postId={commentsFor?.id}
+        count={commentsFor?.comments ?? 0}
+        onCountChange={(n) => commentsFor && setItems((l) => l.map((x) => (x.id === commentsFor.id ? { ...x, comments: n } : x)))}
+        composerName={commentsFor?.displayName}
+        favoriteHandle={commentsFor?.handle}
+      />
       <GiftTray visible={!!giftFor} onClose={() => setGiftFor(null)} handle={giftFor?.handle || ''} name={giftFor?.displayName || ''} context={giftFor?.title ? 'During ' + giftFor.title : undefined} momentId={giftFor?.id} />
       <PostOptionsSheet
         m={options}
