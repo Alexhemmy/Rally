@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Page, Pills, Loading, Failed, Note } from '@/components/studio/Kit';
+import { Page, Pills, Loading, Failed, Note, Cap, Group, Row } from '@/components/studio/Kit';
 import { Initials } from '@/components/studio/Kit2';
 import { useTheme } from '@/components/ThemeProvider';
 import { useApi } from '@/lib/useApi';
@@ -26,6 +26,15 @@ export default function Rivalries() {
           </View>
           <Text style={{ color: colors.mute, fontSize: 12.5, marginTop: 10 }}>{[r.level != null && `Level ${r.level}`, r.day != null && `Day ${r.day} of ${r.days}`].filter(Boolean).join(' · ')}</Text>
         </Pressable>))}
+      <Cap>More</Cap>
+      <Group>
+        <Row icon="trophy-outline" title="Trophies" onPress={() => router.push('/rivalries/trophies' as any)} />
+        <Row icon="megaphone-outline" title="Call someone out" onPress={() => router.push('/rivalries/callout' as any)} />
+        <Row icon="enter-outline" title="Join a Rivalry" onPress={() => router.push('/rivalries/join' as any)} />
+        <Row icon="snow-outline" title="Cooldowns" onPress={() => router.push('/rivalries/cooldown' as any)} />
+        <Row icon="document-text-outline" title="Conduct rules" onPress={() => router.push('/rivalries/conduct' as any)} />
+        <Row icon="settings-outline" title="Rivalry settings" onPress={() => router.push('/rivalries/settings' as any)} last />
+      </Group>
       <Note icon="shield-checkmark-outline" tone="teal">Rivalries are opt-in banter. No money is wagered and Gifts never decide a winner.</Note>
     </Page>
   );
