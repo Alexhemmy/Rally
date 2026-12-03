@@ -19,7 +19,7 @@ export default function Saved() {
       <View style={{ marginVertical: 12 }}><Pills value={f} onChange={setF} options={[{ value: 'all', label: 'All' }, { value: 'moments', label: 'Moments' }, { value: 'posts', label: 'Posts' }, { value: 'sounds', label: 'Sounds' }]} /></View>
       {q.loading && !q.data ? <Loading /> : q.error ? <Failed message={q.error} onRetry={q.reload} /> : !items.length ? <EmptyState icon="bookmark-outline" title="Nothing saved" body="Tap the bookmark on a Moment to keep it here." /> : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {items.map((i) => <Pressable key={i.id} onPress={() => router.push((i.type === 'sound' ? '/sound/' : '/moments/') + i.id as any)} accessibilityRole="button" accessibilityLabel={i.title} style={{ width: '48.5%', aspectRatio: 0.8 }}><LinearGradient colors={artFor(i.id)} style={{ flex: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}>{i.type === 'sound' && <Ionicons name="musical-notes" size={28} color="#fff" />}</LinearGradient></Pressable>)}
+          {items.map((i) => <Pressable key={i.id} onPress={() => router.push((i.type === 'sound' ? '/sound/' + i.id : '/feed') as any)} accessibilityRole="button" accessibilityLabel={i.title} style={{ width: '48.5%', aspectRatio: 0.8 }}><LinearGradient colors={artFor(i.id)} style={{ flex: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}>{i.type === 'sound' && <Ionicons name="musical-notes" size={28} color="#fff" />}</LinearGradient></Pressable>)}
         </View>)}
     </Page>
   );
