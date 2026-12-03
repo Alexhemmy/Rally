@@ -1,7 +1,7 @@
 /** Post settings - Rally design (screen 122). Posts through the existing POST /api/moments. */
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Page, Group, Row, ToggleRow, HeaderLink, Note } from '@/components/studio/Kit';
 import { TextField } from '@/components/ui';
