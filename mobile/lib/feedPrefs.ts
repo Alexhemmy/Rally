@@ -11,7 +11,7 @@ export type FeedPrefs = {
   sensitive: 'less' | 'standard';
   personalise: boolean;
 };
-export const DEFAULT_PREFS: FeedPrefs = { autoplay: 'wifi', sound: false, captions: true, dataSaver: false, timeOrder: true, translate: true, sensitive: 'less', personalise: true };
+export const DEFAULT_PREFS: FeedPrefs = { autoplay: 'always', sound: true, captions: true, dataSaver: false, timeOrder: true, translate: true, sensitive: 'less', personalise: true };
 const KEY = 'rally_feed_prefs';
 
 /** Feed and playback preferences. Stored on the device; TODO(api): sync to the account. */
