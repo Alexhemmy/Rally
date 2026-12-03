@@ -111,8 +111,9 @@ export default function MomentsTab() {
       <View style={{ height: h, backgroundColor: '#000' }}>
         <LinearGradient colors={[colorsArt[0], '#0C0D12']} style={{ position: 'absolute', inset: 0 } as any} />
         {!!m.mediaUrl && <Image source={{ uri: m.mediaUrl }} style={{ position: 'absolute', width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />}
-        {m.kind === 'video' && !!m.videoUrl && active && prefs.autoplay !== 'off' && (
-          <MomentVideo uri={m.videoUrl} muted={!prefs.sound} paused={paused} />
+        {m.kind === 'video' && !!m.videoUrl && prefs.autoplay !== 'off' && Math.abs(index - cur) <= 1 && (
+          // Adjacent items mount preloaded but paused; only the visible reel plays.
+          <MomentVideo uri={m.videoUrl} muted={!prefs.sound} paused={paused || !active} />
         )}
         <Pressable onPress={() => setPaused((p) => !p)} accessibilityRole="button" accessibilityLabel={paused ? 'Play Moment' : 'Pause Moment'} style={{ position: 'absolute', inset: 0 } as any} />
         <LinearGradient colors={['transparent', 'rgba(0,0,0,0.8)']} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 320 }} />
