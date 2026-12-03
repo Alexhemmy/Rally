@@ -71,6 +71,50 @@ export function normalizeMoment(m: any): MomentView {
   };
 }
 
+/** Map an API post (posts table) to the card view used by the home feed. */
+export function normalizePost(p: any): MomentView {
+  const user = p?.author ?? {};
+  const media: string[] = Array.isArray(p?.mediaUrls) ? p.mediaUrls : [];
+  const poll = p?.poll
+    ? {
+        question: p.poll.question ?? 'Poll',
+        options: (p.poll.options ?? []).map((o: any, i: number) => ({
+          id: String(typeof o === 'string' ? 'opt' + i : o.id ?? i),
+          label: typeof o === 'string' ? o : o.label ?? o.text ?? '',
+          votes: (typeof o === 'object' && o?.votes) || 0,
+        })),
+        total: p.poll.total ?? (p.poll.options ?? []).reduce((n: number, o: any) => n + ((typeof o === 'object' && o?.votes) || 0), 0),
+        endsAt: p.poll.endsAt ?? null,
+        voted: p.poll.votedOptionId ?? null,
+      }
+    : null;
+  const kind: MomentView['kind'] = poll ? 'poll' : media[0] && /\.(mp4|mov|m4v|webm)(\?|$)/i.test(media[0]) ? 'video' : media.length ? 'photo' : 'text';
+  return {
+    id: String(p?.id ?? ''),
+    kind,
+    title: '',
+    text: p?.body ?? '',
+    handle: user.handle ?? 'rally',
+    displayName: user.displayName ?? user.handle ?? 'Rally',
+    avatarUrl: user.avatarUrl ?? null,
+    verified: !!user.verified,
+    tag: null,
+    createdAt: p?.createdAt ?? null,
+    mediaUrl: media[0] ?? null,
+    durationSec: null,
+    videoUrl: kind === 'video' ? media[0] : null,
+    soundId: null,
+    soundTitle: null,
+    mediaCount: media.length,
+    comments: p?.commentCount ?? 0,
+    likes: p?.reactionCount ?? 0,
+    gifts: 0,
+    saved: !!p?.saved,
+    translatedFrom: p?.translatedFrom ?? null,
+    poll,
+  };
+}
+
 export function timeAgo(iso?: string | null): string {
   if (!iso) return '';
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
