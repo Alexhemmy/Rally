@@ -53,9 +53,12 @@ export function normalizeMoment(m: any): MomentView {
     verified: !!(fav.verificationStatus === 'VERIFIED' || fav.verified || user.verified),
     tag: m?.categoryTag ?? null,
     createdAt: m?.createdAt ?? null,
-    mediaUrl: first?.thumbnailUrl ?? first?.url ?? m?.thumbnailUrl ?? m?.imageUrl ?? null,
+    // Thumbnail for the feed: only real images, never the video file itself.
+    mediaUrl: first?.thumbnailUrl ?? m?.thumbnailUrl ?? (kind !== 'video' ? first?.url ?? m?.imageUrl ?? m?.mediaUrl ?? null : null),
     durationSec: first?.durationSec ?? m?.durationSec ?? null,
-    videoUrl: m?.videoUrl ?? (String(first?.kind ?? '').toLowerCase().includes('video') ? first?.url : null) ?? null,
+    // The playable file: any video URL we can find, incl. mediaUrl + mediaType:'video'.
+    videoUrl: m?.videoUrl ?? (String(first?.kind ?? '').toLowerCase().includes('video') ? first?.url : null)
+      ?? (String(m?.mediaType ?? '').toLowerCase() === 'video' ? m?.mediaUrl ?? null : null),
     soundId: m?.sound?.id ?? null,
     soundTitle: m?.sound?.title ?? null,
     mediaCount: Math.max(media.length, first || m?.imageUrl ? 1 : 0),
