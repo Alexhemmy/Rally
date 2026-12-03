@@ -1,7 +1,7 @@
 /** Giveaways - Rally design (screen 18 list). Free entry; never ranked or gated by spend. */
 import { useRouter, Stack } from 'expo-router';
 import { Text, View, Pressable } from 'react-native';
-import { Page, HeaderLink, Loading, Failed, Note } from '@/components/studio/Kit';
+import { Page, HeaderLink, Loading, Failed, Note, Row } from '@/components/studio/Kit';
 import { Badge } from '@/components/studio/Kit2';
 import { EmptyState } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
@@ -17,6 +17,7 @@ export default function GiveawaysScreen() {
   const list = q.data?.giveaways || [];
   return (
     <Page title="Giveaways" onRefresh={q.reload} refreshing={q.loading} right={<HeaderLink label="Create" onPress={() => router.push('/giveaways/new' as any)} />}>
+      <Row icon="shield-checkmark-outline" title="Giveaway trust score" onPress={() => router.push('/giveaways/score' as any)} last />
       <Stack.Screen options={{ headerShown: false }} />
       <Text style={{ color: colors.mute, fontSize: 14.5, lineHeight: 21, marginTop: 6, marginBottom: 14 }}>Free to enter. Winners are picked by activeness, dedication and passion, never by spend.</Text>
       {q.loading && !q.data ? <Loading /> : q.error && !q.data ? <Failed message={q.error} onRetry={q.reload} /> : list.length === 0 ? (

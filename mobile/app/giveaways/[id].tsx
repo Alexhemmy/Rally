@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Page, Footer, Cap, Loading, Failed, Note } from '@/components/studio/Kit';
+import { Page, Footer, Cap, Group, Row, Loading, Failed, Note } from '@/components/studio/Kit';
 import { Initials, Progress } from '@/components/studio/Kit2';
 import { useTheme } from '@/components/ThemeProvider';
 import { api } from '@/lib/api';
@@ -67,6 +67,13 @@ export default function GiveawayDetail() {
             </View>
           ))}
         </View>
+        <Cap>After the draw</Cap>
+        <Group>
+          <Row icon="trophy-outline" title="Results" onPress={() => router.push({ pathname: '/giveaways/results/[id]', params: { id } } as any)} />
+          <Row icon="gift-outline" title="Claim your prize" onPress={() => router.push({ pathname: '/giveaways/claim/[id]', params: { id } } as any)} />
+          <Row icon="finger-print-outline" title="Proof of the draw" onPress={() => router.push({ pathname: '/giveaways/proof/[id]', params: { id } } as any)} />
+          <Row icon="flag-outline" title="Appeal a result" onPress={() => router.push('/giveaways/appeal' as any)} last />
+        </Group>
         <Cap>How winners are picked</Cap>
         {SCORES.map((s) => (
           <View key={s.title} style={{ marginBottom: 14 }}>
