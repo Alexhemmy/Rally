@@ -67,6 +67,22 @@ jobs:
           echo '--- app.json eas link ---'
           grep -o '"projectId"[^,}]*' app.json || echo '::warning::app.json has no extra.eas.projectId - eas init did not link the project'
 
+      - name: Publish EAS Update directly (full output)
+        if: steps.token.outputs.available == 'true'
+        working-directory: mobile
+        env:
+          EXPO_TOKEN: ${{ env.EXPO_TOKEN || secrets.EXPO_TOKEN }}
+          EXPO_DEBUG: '1'
+        run: |
+          set +e
+          eas update --auto --non-interactive --json --verbose > /tmp/eas-update.log 2>&1
+          code=$?
+          tail -c 6000 /tmp/eas-update.log
+          if [ $code -ne 0 ]; then
+            echo "::error::eas update exited with code $code - full log above"
+          fi
+          exit 0
+
       - name: Publish Update & Generate Expo Go QR Code
         if: steps.token.outputs.available == 'true'
         uses: expo/expo-github-action/preview@v8
