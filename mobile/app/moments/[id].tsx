@@ -2,6 +2,7 @@
  * Author, media or poll, counts, replies. Poll results show after you vote.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { Alert, Image, Pressable, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,6 +34,10 @@ export default function MomentDetailScreen() {
   const [voted, setVoted] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [tray, setTray] = useState(false);
+  const [playing, setPlaying] = useState(false);
+
+  const player = useVideoPlayer(m?.videoUrl ?? null, (p) => { p.loop = true; });
+  useEffect(() => { if (playing) player.play(); else player.pause(); }, [playing, player]);
 
   const load = useCallback(async () => {
     setState('loading');
@@ -118,9 +123,14 @@ export default function MomentDetailScreen() {
               {!!m.text && <Text style={{ color: colors.text, fontSize: 15.5, lineHeight: 22, fontWeight: '500', marginBottom: 12 }}>{m.text}</Text>}
               {m.kind !== 'text' && (
                 <View style={[styles.media, { backgroundColor: colors.panel2 }]}>
-                  {m.mediaUrl ? <Image source={{ uri: m.mediaUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" /> :
+                  {m.kind === 'video' && m.videoUrl ? (
+                    <Pressable onPress={() => setPlaying((p) => !p)} style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={playing ? 'Pause video' : 'Play video'}>
+                      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+                      {!playing && <View style={[styles.play, { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, margin: 'auto' } as any]}><Ionicons name="play" size={26} color="#15151B" style={{ marginLeft: 3 }} /></View>}
+                    </Pressable>
+                  ) : m.mediaUrl ? <Image source={{ uri: m.mediaUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" /> :
                     <LinearGradient colors={['#E8521F', '#B8400F']} style={StyleSheet.absoluteFill} />}
-                  {m.kind === 'video' && <View style={styles.play}><Ionicons name="play" size={26} color="#15151B" style={{ marginLeft: 3 }} /></View>}
+                  {m.kind === 'video' && !m.videoUrl && <View style={styles.play}><Ionicons name="play" size={26} color="#15151B" style={{ marginLeft: 3 }} /></View>}
                   {m.mediaCount > 1 && <View style={styles.pager}><Text style={styles.pagerText}>{page + 1}/{m.mediaCount}</Text></View>}
                 </View>
               )}
