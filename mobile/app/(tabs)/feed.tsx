@@ -104,9 +104,9 @@ export default function MomentsTab() {
     return () => setFocused(false);
   }, [tab, load]));
 
-  // Moments tab is a reel pager: only video Moments are shown here.
-  // Photo/text/poll content lives in the posts Home feed.
-  const reels = rows.filter((m) => m.kind === 'video');
+  // Moments tab is a reel pager: video AND photo Moments.
+  // Text/poll posts live in the posts Home feed.
+  const reels = rows.filter((m) => m.kind === 'video' || m.kind === 'photo');
   const data: Row[] = reels.flatMap((m, i) => ((i + 1) % BREAK_EVERY === 0 ? [m, { id: 'break' + i, kind: 'break' as const }] : [m]));
   const onView = useRef(({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
   if (viewableItems[0]?.index != null) setCur(viewableItems[0].index);
@@ -140,10 +140,28 @@ export default function MomentsTab() {
     return (
       <View style={{ height: h, backgroundColor: '#000' }}>
         <LinearGradient colors={[colorsArt[0], '#0C0D12']} style={{ position: 'absolute', inset: 0 } as any} />
-        {!!m.mediaUrl && <Image source={{ uri: m.mediaUrl }} style={{ position: 'absolute', width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />}
+        {m.kind === 'photo' && (m.mediaUrls && m.mediaUrls.length > 1) ? (
+          <View style={{ position: 'absolute', inset: 0 } as any}>
+            <FlatList
+              data={m.mediaUrls}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(u) => u}
+              renderItem={({ item }) => (
+                <Image source={{ uri: item }} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />
+              )}
+            />
+            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 60, flexDirection: 'row', justifyContent: 'center', gap: 5 }}>
+              {m.mediaUrls!.map((_, di) => (
+                <View key={di} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.9)' }} />
+              ))}
+            </View>
+          </View>
+        ) : !!m.mediaUrl ? <Image source={{ uri: m.mediaUrl }} style={{ position: 'absolute', width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
         {m.kind === 'video' && !!m.videoUrl && prefs.autoplay !== 'off' && Math.abs(index - cur) <= 2 && (
           // Adjacent items mount preloaded but paused; only the visible reel plays.
-          <MomentVideo uri={m.videoUrl} muted={!prefs.sound} paused={paused || !active} />
+          <MomentVideo uri={m.videoUrl} muted={!prefs.sound || !!m.videoMuted} paused={paused || !active} />
         )}
         <Pressable onPress={() => onReelTap(m)} accessibilityRole="button" accessibilityLabel={paused ? 'Play Moment' : 'Pause Moment'} style={{ position: 'absolute', inset: 0 } as any} />
         {burst?.momentId === m.id && (
