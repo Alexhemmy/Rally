@@ -8,6 +8,7 @@ import { Page, Group, Row, ToggleRow, HeaderLink, Note } from '@/components/stud
 import { TextField } from '@/components/ui';
 import { AudienceSheet } from '@/components/AudienceSheet';
 import { api, getToken } from '@/lib/api';
+import { trimVideoNative } from '@/lib/videoTrim';
 import { getApiUrl } from '@/lib/config';
 
 
@@ -27,8 +28,15 @@ export default function PostSettings() {
     setBusy(true);
     try {
       // TODO(api): video upload endpoint is assumed (multipart). The image upload endpoint takes base64 JSON.
+      // Re-encode the trimmed range with ffmpeg when the dev build has the module;
+      // falls back to uploading the full clip (playback still honors the range).
+      let uploadUri = uri;
+      if (trimStart > 0.3 || trimEnd < durS - 0.3) {
+        const trimmed = await trimVideoNative(uri, Math.round(trimStart * 1000), Math.round(trimEnd * 1000));
+        if (trimmed) uploadUri = trimmed;
+      }
       const base = await getApiUrl();
-      const up = await FileSystem.uploadAsync(`${base}/api/media/upload-video`, uri, { httpMethod: 'POST', uploadType: FileSystem.FileSystemUploadType.MULTIPART, fieldName: 'file', mimeType: 'video/mp4', headers: { Authorization: `Bearer ${getToken()}` } });
+      const up = await FileSystem.uploadAsync(`${base}/api/media/upload-video`, uploadUri, { httpMethod: 'POST', uploadType: FileSystem.FileSystemUploadType.MULTIPART, fieldName: 'file', mimeType: 'video/mp4', headers: { Authorization: `Bearer ${getToken()}` } });
       const media = JSON.parse(up.body)?.media;
       const trimStartMs = trimStart > 0.3 ? Math.round(trimStart * 1000) : undefined;
       const trimEndMs = trimEnd < durS - 0.3 ? Math.round(trimEnd * 1000) : undefined;
