@@ -1,9 +1,9 @@
 /** Edit video - Rally design (screen 121). Preview + on-video text. Trim, filters and cover need a native editor (TODO). */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Page, HeaderLink } from '@/components/studio/Kit';
 import { TextField } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
@@ -29,6 +29,10 @@ export default function EditMoment() {
       player.pause();
     }
   }, [playing, player]);
+
+  // Stop preview audio/video when leaving this screen (e.g. tapping Next),
+  // otherwise it keeps playing in the background.
+  useFocusEffect(useCallback(() => { if (playing) player.play(); return () => player.pause(); }, [player, playing]));
 
   return (
     <Page title="Edit" right={<HeaderLink label="Next" onPress={() => router.push({ pathname: '/moments/settings', params: { uri, dur, overlay } } as any)} />}>
