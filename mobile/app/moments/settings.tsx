@@ -36,7 +36,6 @@ export default function PostSettings() {
       if (trimStart > 0.3 || trimEnd < durS - 0.3) {
         const trimmed = await trimVideoNative(uri, Math.round(trimStart * 1000), Math.round(trimEnd * 1000));
         if (trimmed) uploadUri = trimmed;
-      }
         const eff = await applyVideoEffectNative(uploadUri, { filter: look, speed: speed !== 1 ? speed : undefined });
         if (eff) { uploadUri = eff; }
       } else if (look !== 'none' || speed !== 1) {
