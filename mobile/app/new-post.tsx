@@ -28,7 +28,7 @@ export default function NewPost() {
   async function pickPhoto() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) { Alert.alert('Permission needed', 'Allow photo access in Settings.'); return; }
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7, base64: true });
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, base64: true });
     if (res.canceled || !res.assets?.[0]?.base64) return;
     const a = res.assets[0];
     if ((a.base64 as string).length > 12 * 1024 * 1024) { Alert.alert('Too large', 'Choose a photo under 12 MB.'); return; }

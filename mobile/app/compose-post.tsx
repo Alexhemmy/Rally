@@ -85,7 +85,7 @@ export default function ComposePostScreen() {
       setUploading(true);
       await runWithAppTask(async () => {
         const res = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: kind === 'image' ? ImagePicker.MediaTypeOptions.Images : ImagePicker.MediaTypeOptions.Videos,
+          mediaTypes: kind === 'image' ? ['images'] : ['videos'],
           quality: 0.7,
           base64: true,
           selectionLimit: kind === 'image' ? MAX_MEDIA - media.length : 1,

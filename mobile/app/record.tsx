@@ -34,7 +34,7 @@ export default function Record() {
   }
   function stop() { impact('light'); cam.current?.stopRecording(); }
   async function gallery() {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Videos, quality: 0.8 });
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], quality: 0.8 });
     if (!r.canceled && r.assets?.[0]) go(r.assets[0].uri, Math.round((r.assets[0].duration || 0) / 1000));
   }
   const go = (uri: string, dur: number) => router.push({ pathname: '/moments/edit', params: { uri, dur: String(dur) } } as any);
