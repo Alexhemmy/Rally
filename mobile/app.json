@@ -75,7 +75,8 @@
       "expo-local-authentication",
       "expo-notifications",
       "expo-video",
-      "expo-sharing"
+      "expo-sharing",
+      "@config-plugins/ffmpeg-kit-react-native"
     ]
   }
 }
