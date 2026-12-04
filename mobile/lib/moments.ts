@@ -18,6 +18,8 @@ export type MomentView = {
   videoUrl?: string | null;
   soundId?: string | null;
   videoMuted?: boolean;
+  trimStartMs?: number | null;
+  trimEndMs?: number | null;
   soundTitle?: string | null;
   mediaCount: number;
   comments: number;
@@ -66,6 +68,8 @@ export function normalizeMoment(m: any): MomentView {
     videoUrl,
     soundId: m?.sound?.id ?? m?.soundId ?? null,
     videoMuted: !!m?.videoMuted,
+    trimStartMs: m?.trimStartMs ?? null,
+    trimEndMs: m?.trimEndMs ?? null,
     soundTitle: m?.sound?.title ?? null,
     mediaCount: Math.max(media.length, first || m?.imageUrl ? 1 : 0),
     comments: m?.commentCount ?? m?._count?.comments ?? 0,
