@@ -103,7 +103,7 @@ export default function ComposeMomentScreen() {
     click();
     if (!(await ensurePermission(false))) return;
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       quality: 0.7,
       allowsMultipleSelection: true,
       selectionLimit: MAX_PHOTOS,
@@ -136,7 +136,7 @@ export default function ComposeMomentScreen() {
     click();
     if (!(await ensurePermission(true))) return;
     const res = await ImagePicker.launchCameraAsync({
-      mediaTypes: kind === 'video' ? ImagePicker.MediaTypeOptions.Videos : ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: kind === 'video' ? ['videos'] : ['images'],
       quality: 0.7,
       videoMaxDuration: 180,
     });
