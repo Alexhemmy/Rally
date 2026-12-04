@@ -49,6 +49,48 @@ function MomentVideo({ uri, muted, paused }: { uri: string; muted: boolean; paus
   );
 }
 
+/** Swipeable, auto-advancing photo pager for multi-photo Moments (slideshow). */
+function PhotoReelPager({ uris, active }: { uris: string[]; active: boolean }) {
+  const [page, setPage] = useState(0);
+  const listRef = useRef<FlatList<any>>(null);
+
+  useEffect(() => {
+    if (!active || uris.length < 2) return;
+    const iv = setInterval(() => {
+      setPage((p) => {
+        const next = (p + 1) % uris.length;
+        listRef.current?.scrollToIndex({ index: next, animated: true });
+        return next;
+      });
+    }, 3500);
+    return () => clearInterval(iv);
+  }, [active, uris.length]);
+
+  useEffect(() => { if (!active) setPage(0); }, [active]);
+
+  return (
+    <View style={{ position: 'absolute', inset: 0 } as any}>
+      <FlatList
+        ref={listRef}
+        data={uris}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        keyExtractor={(u) => u}
+        onMomentumScrollEnd={(e) => setPage(Math.round((e.nativeEvent.contentOffset.x || 0) / (e.nativeEvent.layoutMeasurement.width || 1)))}
+        renderItem={({ item }) => (
+          <Image source={{ uri: item }} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />
+        )}
+      />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 60, flexDirection: 'row', justifyContent: 'center', gap: 5 }}>
+        {uris.map((_, di) => (
+          <View key={di} style={{ width: di === page ? 18 : 6, height: 6, borderRadius: 3, backgroundColor: di === page ? '#fff' : 'rgba(255,255,255,0.55)' }} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export default function MomentsTab() {
   const { colors } = useTheme();
   const router = useRouter();
@@ -140,24 +182,10 @@ export default function MomentsTab() {
     return (
       <View style={{ height: h, backgroundColor: '#000' }}>
         <LinearGradient colors={[colorsArt[0], '#0C0D12']} style={{ position: 'absolute', inset: 0 } as any} />
-        {m.kind === 'photo' && (m.mediaUrls && m.mediaUrls.length > 1) ? (
-          <View style={{ position: 'absolute', inset: 0 } as any}>
-            <FlatList
-              data={m.mediaUrls}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              keyExtractor={(u) => u}
-              renderItem={({ item }) => (
-                <Image source={{ uri: item }} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />
-              )}
-            />
-            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 60, flexDirection: 'row', justifyContent: 'center', gap: 5 }}>
-              {m.mediaUrls!.map((_, di) => (
-                <View key={di} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.9)' }} />
-              ))}
-            </View>
-          </View>
+        {m.kind === 'photo' && (m.mediaUrls && m.mediaUrls.length > 1) && active ? (
+          <PhotoReelPager uris={m.mediaUrls} active={active} />
+        ) : m.kind === 'photo' && (m.mediaUrls && m.mediaUrls.length > 1) ? (
+          <Image source={{ uri: m.mediaUrls[0] }} style={{ position: 'absolute', width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />
         ) : !!m.mediaUrl ? <Image source={{ uri: m.mediaUrl }} style={{ position: 'absolute', width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
         {m.kind === 'video' && !!m.videoUrl && prefs.autoplay !== 'off' && Math.abs(index - cur) <= 2 && (
           // Adjacent items mount preloaded but paused; only the visible reel plays.
