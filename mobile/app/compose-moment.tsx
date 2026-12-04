@@ -91,6 +91,26 @@ export default function ComposeMomentScreen() {
     return url;
   }
 
+  /** Multipart upload: works for photos and videos, single or multi-select
+   * (Android does not return base64 for multi-select). */
+  async function uploadMultipart(localUri: string, mimeType: string): Promise<string> {
+    const base = await getApiUrl();
+    const token = getToken() || '';
+    const form = new FormData();
+    // @ts-ignore React Native FormData file part
+    form.append('file', { uri: localUri, name: 'upload', type: mimeType });
+    const res = await fetch(base + '/api/media/upload-video', {
+      method: 'POST',
+      headers: token ? { Authorization: 'Bearer ' + token } : undefined,
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data as any)?.error?.message || 'Upload failed');
+    const url = (data as any)?.media?.absoluteUrl || (data as any)?.media?.url;
+    if (!url) throw new Error('Upload failed');
+    return url;
+  }
+
   async function pickPhotos() {
     impact('medium');
     click();
@@ -98,7 +118,6 @@ export default function ComposeMomentScreen() {
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.7,
-      base64: true,
       allowsMultipleSelection: true,
       selectionLimit: MAX_PHOTOS,
     });
@@ -107,9 +126,8 @@ export default function ComposeMomentScreen() {
     try {
       const uploaded: Draft[] = [];
       for (const a of res.assets) {
-        if (!a.base64) throw new Error('Could not read a selected photo.');
-        if (a.base64.length > MAX_BASE64) throw new Error('One of the photos is over 12 MB. Choose smaller photos.');
-        const url = await uploadOne(a.mimeType || 'image/jpeg', a.base64);
+        if (!a.uri) throw new Error('Could not read a selected photo.');
+        const url = await uploadMultipart(a.uri, a.mimeType || 'image/jpeg');
         uploaded.push({ url, kind: 'image' });
         setUploading((n) => n - 1);
       }
@@ -122,32 +140,10 @@ export default function ComposeMomentScreen() {
       impact('error');
       Alert.alert('Media upload', e.message || 'Upload failed. Please try again.');
     } finally {
-      setUploading(0);
-    }
-  }
-
-  async function takePhotoOrVideo(kind: 'photo' | 'video') {
-    impact('medium');
-    click();
-    if (!(await ensurePermission(true))) return;
-    const res = await ImagePicker.launchCameraAsync({
-      mediaTypes: kind === 'video' ? ImagePicker.MediaTypeOptions.Videos : ImagePicker.MediaTypeOptions.Images,
-      quality: 0.7,
-      base64: kind === 'photo',
-      videoMaxDuration: 180,
-    });
-    if (res.canceled || !res.assets?.[0]) return;
-    const a = res.assets[0];
-    setUploading(1);
-    try {
-      if (kind === 'photo') {
-        if (!a.base64) throw new Error('Could not read the photo.');
-        const url = await uploadOne(a.mimeType || 'image/jpeg', a.base64);
-        setDrafts((d) => [...d, { url, kind: 'image' }].slice(0, MAX_PHOTOS));
-      } else {
-        // Videos can exceed base64 limits: upload through the multipart endpoint.
-        const base = await getApiUrl();
-        const token = getToken() || '';
+      setU      } else {
+        const url = await uploadMultipart(a.uri, a.mimeType || 'video/mp4');
+        setDrafts((d) => [{ url, kind: 'video' }, ...d.filter((x) => x.kind === 'image')]);
+      }|| '';
         const form = new FormData();
         // @ts-ignore React Native FormData file part
         form.append('file', { uri: a.uri, name: 'moment.mp4', type: a.mimeType || 'video/mp4' });
@@ -278,6 +274,13 @@ export default function ComposeMomentScreen() {
             accessibilityLabel={videoMuted ? 'Unmute video' : 'Mute video'}
             style={{ position: 'absolute', right: 12, top: 12, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name={videoMuted ? 'volume-mute' : 'volume-high'} size={22} color="#fff" />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push({ pathname: '/moments/edit', params: { uri: videoDraft.url, dur: '0' } } as any)}
+            accessibilityRole="button"
+            accessibilityLabel="Edit video"
+            style={{ position: 'absolute', left: 12, bottom: 12, paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Edit</Text>
           </Pressable>
           <Pressable
             onPress={() => setDrafts((d) => d.filter((x) => x.kind !== 'video'))}
