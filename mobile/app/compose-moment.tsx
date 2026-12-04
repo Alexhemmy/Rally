@@ -19,6 +19,7 @@ import { SoundTextInput } from '@/components/SoundTextInput';
 import { api, getToken } from '@/lib/api';
 import { getApiUrl } from '@/lib/config';
 import { takePhotoEdits } from '@/lib/photoEditBus';
+import { encodeSlideshowNative } from '@/lib/videoTrim';
 
 const MAX_BASE64 = 12 * 1024 * 1024;
 const MAX_PHOTOS = 6;
@@ -172,6 +173,25 @@ export default function ComposeMomentScreen() {
     }
   }
 
+  async function makeVideo() {
+    if (photoDrafts.length < 2) return;
+    setPublishing(true);
+    try {
+      const out = await encodeSlideshowNative(photoDrafts.map((d) => d.url));
+      if (!out) {
+        Alert.alert('Make video', 'Video encoding needs the Rally dev build. The photos will still post as a swipeable set.');
+        return;
+      }
+      setDrafts([{ url: out, kind: 'video' }]);
+      success();
+      impact('success');
+    } catch (e: any) {
+      Alert.alert('Make video', e.message || 'Encoding failed.');
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   function openSoundSheet() {
     setSoundSheet(true);
     setSoundQuery('');
@@ -306,6 +326,9 @@ export default function ComposeMomentScreen() {
       )}
       <View style={{ gap: 10 }}>
         {!hasVideo && (
+          {photoDrafts.length >= 2 && (
+            <GradientButton label="Make video (slideshow)" variant="ghost" icon="film-outline" onPress={makeVideo} disabled={uploading > 0 || publishing} fullWidth />
+          )}
           <GradientButton label="Add photos (up to 6)" variant="ghost" icon="images-outline" onPress={pickPhotos} disabled={uploading > 0 || publishing} fullWidth />
         )}
         {!hasVideo && (
