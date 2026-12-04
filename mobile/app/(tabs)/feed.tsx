@@ -23,10 +23,13 @@ type Tab = 'following' | 'rising';
 const BREAK_EVERY = 12;
 type Row = MomentView | { id: string; kind: 'break' };
 
-function MomentVideo({ uri, muted, paused }: { uri: string; muted: boolean; paused: boolean }) {
+function MomentVideo({ uri, muted, paused, trimStartMs, trimEndMs }: { uri: string; muted: boolean; paused: boolean; trimStartMs?: number | null; trimEndMs?: number | null }) {
+  const startS = trimStartMs ? trimStartMs / 1000 : 0;
+  const endS = trimEndMs ? trimEndMs / 1000 : 0;
   const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.loop = true;
     p.muted = muted;
+    if (startS > 0) p.currentTime = startS;
     p.play();
   });
 
@@ -34,9 +37,23 @@ function MomentVideo({ uri, muted, paused }: { uri: string; muted: boolean; paus
     player.muted = muted;
   }, [muted, player]);
 
+  // Keep playback inside the trimmed range.
+  useEffect(() => {
+    if (!endS || endS <= startS) return;
+    const iv = setInterval(() => {
+      const t = player.currentTime;
+      if (t >= endS) player.currentTime = startS;
+      else if (t < startS - 0.5) player.currentTime = startS;
+    }, 250);
+    return () => clearInterval(iv);
+  }, [player, startS, endS]);
+
   useEffect(() => {
     if (paused) player.pause();
-    else player.play();
+    else {
+      if (endS && player.currentTime >= endS) player.currentTime = startS;
+      player.play();
+    }
   }, [paused, player]);
 
   return (
@@ -189,7 +206,7 @@ export default function MomentsTab() {
         ) : !!m.mediaUrl ? <Image source={{ uri: m.mediaUrl }} style={{ position: 'absolute', width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
         {m.kind === 'video' && !!m.videoUrl && prefs.autoplay !== 'off' && Math.abs(index - cur) <= 2 && (
           // Adjacent items mount preloaded but paused; only the visible reel plays.
-          <MomentVideo uri={m.videoUrl} muted={!prefs.sound || !!m.videoMuted} paused={paused || !active} />
+          <MomentVideo uri={m.videoUrl} muted={!prefs.sound || !!m.videoMuted} paused={paused || !active} trimStartMs={m.trimStartMs} trimEndMs={m.trimEndMs} />
         )}
         <Pressable onPress={() => onReelTap(m)} accessibilityRole="button" accessibilityLabel={paused ? 'Play Moment' : 'Pause Moment'} style={{ position: 'absolute', inset: 0 } as any} />
         {burst?.momentId === m.id && (
