@@ -24,7 +24,7 @@ const BREAK_EVERY = 12;
 type Row = MomentView | { id: string; kind: 'break' };
 
 function MomentVideo({ uri, muted, paused }: { uri: string; muted: boolean; paused: boolean }) {
-  const player = useVideoPlayer(uri, (p) => {
+  const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.loop = true;
     p.muted = muted;
     p.play();
@@ -96,9 +96,18 @@ export default function MomentsTab() {
       setPaused(false);
     } catch { setRows([]); } finally { setLoading(false); }
   }, []);
-  useFocusEffect(useCallback(() => { setFocused(true); load(tab); return () => setFocused(false); }, [tab, load]));
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    // Reload on tab change or first open only. Refetching on every focus
+    // would recreate every video player and make revisits slow.
+    setRows((curRows) => { if (curRows.length === 0) load(tab); return curRows; });
+    return () => setFocused(false);
+  }, [tab, load]));
 
-  const data: Row[] = rows.flatMap((m, i) => ((i + 1) % BREAK_EVERY === 0 ? [m, { id: 'break' + i, kind: 'break' as const }] : [m]));
+  // Moments tab is a reel pager: only video Moments are shown here.
+  // Photo/text/poll content lives in the posts Home feed.
+  const reels = rows.filter((m) => m.kind === 'video');
+  const data: Row[] = reels.flatMap((m, i) => ((i + 1) % BREAK_EVERY === 0 ? [m, { id: 'break' + i, kind: 'break' as const }] : [m]));
   const onView = useRef(({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
   if (viewableItems[0]?.index != null) setCur(viewableItems[0].index);
 }).current;
@@ -132,7 +141,7 @@ export default function MomentsTab() {
       <View style={{ height: h, backgroundColor: '#000' }}>
         <LinearGradient colors={[colorsArt[0], '#0C0D12']} style={{ position: 'absolute', inset: 0 } as any} />
         {!!m.mediaUrl && <Image source={{ uri: m.mediaUrl }} style={{ position: 'absolute', width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />}
-        {m.kind === 'video' && !!m.videoUrl && prefs.autoplay !== 'off' && Math.abs(index - cur) <= 1 && (
+        {m.kind === 'video' && !!m.videoUrl && prefs.autoplay !== 'off' && Math.abs(index - cur) <= 2 && (
           // Adjacent items mount preloaded but paused; only the visible reel plays.
           <MomentVideo uri={m.videoUrl} muted={!prefs.sound} paused={paused || !active} />
         )}
@@ -182,7 +191,7 @@ export default function MomentsTab() {
           getItemLayout={(_, i) => ({ length: h, offset: h * i, index: i })}
           onViewableItemsChanged={onView}
           viewabilityConfig={{ itemVisiblePercentThreshold: 80 }}
-          windowSize={3}
+          windowSize={5}
           initialNumToRender={1}
           maxToRenderPerBatch={2}
           removeClippedSubviews
