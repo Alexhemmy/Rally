@@ -1,10 +1,13 @@
 /** Compose Moment
- * Create a new Moment with title, body, optional category tag and real
- * media upload (camera or photo library) via /api/media/upload.
+ * Reels are Moments: videos (single upload, optional mute) and photos
+ * (multi-select, swipeable preview). Both can carry a Rally sound.
+ * Publishes through POST /api/moments with a media array.
  */
-import { useState } from 'react';
-import { View, Text, Alert } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, Text, View, Image as RNImage } from 'react-native';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import * as ImagePicker from 'expo-image-picker';
+import { Ionicons } from '@expo/vector-icons';
 import { Page, Footer, Cap } from '@/components/studio/Kit';
 import { GradientButton } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
@@ -12,10 +15,13 @@ import { useHaptics } from '@/hooks/useHaptics';
 import { useSounds } from '@/hooks/useSounds';
 import { Stack, useRouter } from 'expo-router';
 import { SoundTextInput } from '@/components/SoundTextInput';
-import { api } from '@/lib/api';
+import { api, getToken } from '@/lib/api';
 import { getApiUrl } from '@/lib/config';
 
 const MAX_BASE64 = 12 * 1024 * 1024;
+const MAX_PHOTOS = 6;
+type Draft = { url: string; kind: 'image' | 'video' };
+type SoundRow = { id: string; title: string; ownerHandle?: string | null };
 
 export default function ComposeMomentScreen() {
   const { colors } = useTheme();
@@ -26,60 +32,74 @@ export default function ComposeMomentScreen() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [categoryTag, setCategoryTag] = useState('');
-  const [media, setMedia] = useState<{ url: string; type: 'image' | 'video' } | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [page, setPage] = useState(0);
+  const [videoMuted, setVideoMuted] = useState(false);
+  const [sound, setSound] = useState<SoundRow | null>(null);
+  const [soundSheet, setSoundSheet] = useState(false);
+  const [soundList, setSoundList] = useState<SoundRow[] | null>(null);
+  const [soundQuery, setSoundQuery] = useState('');
+  const [uploading, setUploading] = useState(0);
   const [publishing, setPublishing] = useState(false);
+  const pagerRef = useRef<FlatList<any>>(null);
+
+  const videoDraft = drafts.find((d) => d.kind === 'video') || null;
+  const photoDrafts = drafts.filter((d) => d.kind === 'image');
+  const videoPlayer = useVideoPlayer(videoDraft ? videoDraft.url : null, (p) => {
+    p.loop = true;
+    p.muted = videoMuted;
+    p.play();
+  });
+  useEffect(() => { videoPlayer.muted = videoMuted; }, [videoMuted, videoPlayer]);
 
   async function ensurePermission(camera: boolean): Promise<boolean> {
     const res = camera
       ? await ImagePicker.requestCameraPermissionsAsync()
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!res.granted) {
-      Alert.alert(
-        'Permission needed',
-        camera
-          ? 'Rally needs camera access to take photos and videos. Enable it in Settings.'
-          : 'Rally needs photo library access to pick media. Enable it in Settings.'
-      );
+      Alert.alert('Permission needed', camera
+        ? 'Rally needs camera access to take photos and videos. Enable it in Settings.'
+        : 'Rally needs photo library access to pick media. Enable it in Settings.');
       return false;
     }
     return true;
   }
 
-  async function pickMedia(source: 'camera' | 'library') {
+  async function uploadOne(mimeType: string, base64: string): Promise<string> {
+    const up = await api<{ media: { url: string; absoluteUrl?: string } }>('/api/media/upload', {
+      method: 'POST',
+      body: JSON.stringify({ mimeType, base64 }),
+    });
+    const base = await getApiUrl();
+    const url = up.media && (up.media.absoluteUrl || base + up.media.url);
+    if (!url) throw new Error('Upload failed');
+    return url;
+  }
+
+  async function pickPhotos() {
     impact('medium');
     click();
-    if (!(await ensurePermission(source === 'camera'))) return;
+    if (!(await ensurePermission(false))) return;
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.7,
+      base64: true,
+      allowsMultipleSelection: true,
+      selectionLimit: MAX_PHOTOS,
+    });
+    if (res.canceled || !res.assets?.length) return;
+    setUploading(res.assets.length);
     try {
-      const opts: ImagePicker.ImagePickerOptions = {
-        mediaTypes: ImagePicker.MediaTypeOptions.All,
-        quality: 0.7,
-        base64: true,
-      };
-      const res =
-        source === 'camera'
-          ? await ImagePicker.launchCameraAsync(opts)
-          : await ImagePicker.launchImageLibraryAsync(opts);
-      if (res.canceled || !res.assets || res.assets.length === 0) return;
-      const asset = res.assets[0];
-      if (!asset.base64) {
-        Alert.alert('Media', 'Could not read the selected media.');
-        return;
+      const uploaded: Draft[] = [];
+      for (const a of res.assets) {
+        if (!a.base64) throw new Error('Could not read a selected photo.');
+        if (a.base64.length > MAX_BASE64) throw new Error('One of the photos is over 12 MB. Choose smaller photos.');
+        const url = await uploadOne(a.mimeType || 'image/jpeg', a.base64);
+        uploaded.push({ url, kind: 'image' });
+        setUploading((n) => n - 1);
       }
-      if (asset.base64.length > MAX_BASE64) {
-        Alert.alert('Too large', 'Please choose media smaller than 12 MB.');
-        return;
-      }
-      const mimeType = asset.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg');
-      setUploading(true);
-      const up = await api<{ media: { url: string; absoluteUrl?: string } }>('/api/media/upload', {
-        method: 'POST',
-        body: JSON.stringify({ mimeType, base64: asset.base64 }),
-      });
-      const base = await getApiUrl();
-      const url = up.media && (up.media.absoluteUrl || base + up.media.url);
-      if (!url) throw new Error('Upload failed');
-      setMedia({ url, type: asset.type === 'video' ? 'video' : 'image' });
+      setDrafts((d) => [...d.filter((x) => x.kind === 'video'), ...uploaded].slice(0, MAX_PHOTOS));
+      setPage(0);
       success();
       impact('success');
     } catch (e: any) {
@@ -87,13 +107,79 @@ export default function ComposeMomentScreen() {
       impact('error');
       Alert.alert('Media upload', e.message || 'Upload failed. Please try again.');
     } finally {
-      setUploading(false);
+      setUploading(0);
     }
+  }
+
+  async function takePhotoOrVideo(kind: 'photo' | 'video') {
+    impact('medium');
+    click();
+    if (!(await ensurePermission(true))) return;
+    const res = await ImagePicker.launchCameraAsync({
+      mediaTypes: kind === 'video' ? ImagePicker.MediaTypeOptions.Videos : ImagePicker.MediaTypeOptions.Images,
+      quality: 0.7,
+      base64: kind === 'photo',
+      videoMaxDuration: 180,
+    });
+    if (res.canceled || !res.assets?.[0]) return;
+    const a = res.assets[0];
+    setUploading(1);
+    try {
+      if (kind === 'photo') {
+        if (!a.base64) throw new Error('Could not read the photo.');
+        const url = await uploadOne(a.mimeType || 'image/jpeg', a.base64);
+        setDrafts((d) => [...d, { url, kind: 'image' }].slice(0, MAX_PHOTOS));
+      } else {
+        // Videos can exceed base64 limits: upload through the multipart endpoint.
+        const base = await getApiUrl();
+        const token = getToken() || '';
+        const form = new FormData();
+        // @ts-ignore React Native FormData file part
+        form.append('file', { uri: a.uri, name: 'moment.mp4', type: a.mimeType || 'video/mp4' });
+        const r = await fetch(base + '/api/media/upload-video', {
+          method: 'POST',
+          headers: token ? { Authorization: 'Bearer ' + token } : undefined,
+          body: form,
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error((data as any)?.error?.message || 'Video upload failed');
+        const url = (data as any)?.media?.absoluteUrl || (data as any)?.media?.url;
+        if (!url) throw new Error('Video upload failed');
+        setDrafts((d) => [{ url, kind: 'video' }, ...d.filter((x) => x.kind === 'image')]);
+      }
+      success();
+      impact('success');
+    } catch (e: any) {
+      errSound();
+      impact('error');
+      Alert.alert('Media upload', e.message || 'Upload failed. Please try again.');
+    } finally {
+      setUploading(0);
+    }
+  }
+
+  function openSoundSheet() {
+    setSoundSheet(true);
+    setSoundQuery('');
+    api<{ sounds: SoundRow[] }>('/api/sounds', { skipAuth: true })
+      .then((r) => setSoundList(r.sounds || []))
+      .catch(() => setSoundList([]));
+  }
+
+  function searchSounds(q: string) {
+    setSoundQuery(q);
+    api<{ sounds: SoundRow[] }>('/api/sounds?q=' + encodeURIComponent(q), { skipAuth: true })
+      .then((r) => setSoundList(r.sounds || []))
+      .catch(() => {});
   }
 
   async function publish() {
     if (!title.trim()) {
       Alert.alert('Moment', 'Please add a title first');
+      return;
+    }
+    if (drafts.length === 0) {
+      Alert.alert('Moment', 'Add at least one photo or a video.');
       return;
     }
     setPublishing(true);
@@ -105,14 +191,17 @@ export default function ComposeMomentScreen() {
           title: title.trim(),
           description: body.trim() || undefined,
           categoryTag: categoryTag.trim() || undefined,
-          mediaUrl: media ? media.url : undefined,
-          mediaType: media ? media.type : undefined,
+          media: drafts.map((d) => ({ url: d.url, type: d.kind === 'video' ? 'video' : 'image' })),
+          mediaUrl: drafts[0].url,
+          mediaType: drafts[0].kind === 'video' ? 'video' : 'image',
+          soundId: sound ? sound.id : undefined,
+          videoMuted: drafts.some((d) => d.kind === 'video') ? videoMuted : undefined,
         }),
       });
       success();
       impact('success');
       Alert.alert('Published', 'Your Moment is live.', [
-        { text: 'OK', onPress: () => router.back() },
+        { text: 'OK', onPress: () => router.replace('/feed' as any) },
       ]);
     } catch (e: any) {
       errSound();
@@ -124,10 +213,11 @@ export default function ComposeMomentScreen() {
   }
 
   const field = { backgroundColor: colors.panel, borderColor: colors.line, color: colors.text, borderWidth: 1.5, borderRadius: 16, paddingHorizontal: 16, fontSize: 16 } as const;
+  const hasVideo = !!videoDraft;
   return (
-    <Page title="New Moment" footer={<Footer label={publishing ? 'Publishing...' : 'Publish Moment'} onPress={publish} loading={publishing} disabled={publishing || uploading || !title.trim()} />}>
+    <Page title="New Moment" footer={<Footer label={publishing ? 'Publishing...' : 'Publish Moment'} onPress={publish} loading={publishing} disabled={publishing || uploading > 0 || !title.trim() || drafts.length === 0} />}>
       <Stack.Screen options={{ headerShown: false }} />
-      <Text style={{ color: colors.mute, fontSize: 14.5, lineHeight: 21, marginTop: 6 }}>Share what is happening with your audience.</Text>
+      <Text style={{ color: colors.mute, fontSize: 14.5, lineHeight: 21, marginTop: 6 }}>Videos play as reels. Photos can be a swipeable set of up to 6.</Text>
 
       <Cap>Title</Cap>
       <SoundTextInput style={[field, { minHeight: 56 }]} accessibilityLabel="Moment title" placeholder="Give your Moment a title" placeholderTextColor={colors.dim} value={title} onChangeText={setTitle} maxLength={120} />
@@ -139,14 +229,127 @@ export default function ComposeMomentScreen() {
       <SoundTextInput style={[field, { minHeight: 56 }]} accessibilityLabel="Category tag" placeholder="e.g. music, art, football" placeholderTextColor={colors.dim} value={categoryTag} onChangeText={setCategoryTag} maxLength={40} autoCapitalize="none" />
 
       <Cap>Media</Cap>
+      {uploading > 0 && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+          <ActivityIndicator color={colors.gold} />
+          <Text style={{ color: colors.mute, fontSize: 13.5 }}>Uploading {uploading > 1 ? uploading + ' photos' : 'media'}...</Text>
+        </View>
+      )}
+      {hasVideo && videoDraft && (
+        <View style={{ height: 380, borderRadius: 20, overflow: 'hidden', backgroundColor: '#000', marginBottom: 10 }}>
+          <VideoView player={videoPlayer} style={{ flex: 1 }} contentFit="cover" nativeControls={false} />
+          <Pressable
+            onPress={() => setVideoMuted((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={videoMuted ? 'Unmute video' : 'Mute video'}
+            style={{ position: 'absolute', right: 12, top: 12, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={videoMuted ? 'volume-mute' : 'volume-high'} size={22} color="#fff" />
+          </Pressable>
+          <Pressable
+            onPress={() => setDrafts((d) => d.filter((x) => x.kind !== 'video'))}
+            accessibilityRole="button"
+            accessibilityLabel="Remove video"
+            style={{ position: 'absolute', right: 12, bottom: 12, paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Remove</Text>
+          </Pressable>
+        </View>
+      )}
+      {!hasVideo && photoDrafts.length > 0 && (
+        <View style={{ marginBottom: 10 }}>
+          <FlatList
+            ref={pagerRef}
+            data={photoDrafts}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(item) => item.url}
+            onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / (e.nativeEvent.layoutMeasurement.width || 1)))}
+            renderItem={({ item }) => (
+              <RNImage source={{ uri: item.url }} style={{ width: 300, height: 380, borderRadius: 20 }} resizeMode="cover" />
+            )}
+          />
+          {photoDrafts.length > 1 && (
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 8 }}>
+              {photoDrafts.map((d, i) => (
+                <View key={d.url} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i === page ? colors.gold : colors.line }} />
+              ))}
+            </View>
+          )}
+          {photoDrafts.length > 1 && (
+            <Text style={{ color: colors.mute, fontSize: 12.5, marginTop: 4, textAlign: 'center' }}>Swipe left for the next photo, right for the previous.</Text>
+          )}
+        </View>
+      )}
       <View style={{ gap: 10 }}>
-        <GradientButton label={uploading ? 'Uploading...' : 'Take photo or video'} variant="ghost" icon="camera-outline" onPress={() => pickMedia('camera')} loading={uploading} disabled={uploading || publishing} fullWidth />
-        <GradientButton label={uploading ? 'Uploading...' : 'Choose from library'} variant="ghost" icon="images-outline" onPress={() => pickMedia('library')} loading={uploading} disabled={uploading || publishing} fullWidth />
+        {!hasVideo && (
+          <GradientButton label="Add photos (up to 6)" variant="ghost" icon="images-outline" onPress={pickPhotos} disabled={uploading > 0 || publishing} fullWidth />
+        )}
+        {!hasVideo && (
+          <GradientButton label="Take a photo" variant="ghost" icon="camera-outline" onPress={() => takePhotoOrVideo('photo')} disabled={uploading > 0 || publishing} fullWidth />
+        )}
+        <GradientButton label={hasVideo ? 'Replace video' : 'Take or choose a video'} variant="ghost" icon="videocam-outline" onPress={() => takePhotoOrVideo('video')} disabled={uploading > 0 || publishing} fullWidth />
+        <GradientButton
+          label={sound ? 'Sound: ' + sound.title : 'Add sound'}
+          variant="ghost"
+          icon="musical-notes-outline"
+          onPress={openSoundSheet}
+          disabled={publishing}
+          fullWidth
+        />
       </View>
-      {media && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 10 }}>
-          <Text style={{ color: colors.teal, fontSize: 14, fontWeight: '700', flex: 1 }} numberOfLines={1}>{media.type === 'video' ? 'Video' : 'Photo'} attached</Text>
-          <GradientButton label="Remove" variant="ghost" size="sm" onPress={() => setMedia(null)} />
+
+      <Modal visible={soundSheet} animationType="slide" onRequestClose={() => setSoundSheet(false)}>
+        <View style={{ flex: 1, backgroundColor: colors.ink, paddingTop: 60, paddingHorizontal: 16 }}>
+          <Text style={{ color: colors.text, fontSize: 20, fontWeight: '800' }}>Add sound</Text>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            <SoundTextInput
+              style={[field, { flex: 1, minHeight: 46 }]}
+              accessibilityLabel="Search sounds"
+              placeholder="Search the Rally library"
+              placeholderTextColor={colors.dim}
+              value={soundQuery}
+              onChangeText={searchSounds}
+            />
+            <Pressable onPress={() => setSoundSheet(false)} accessibilityRole="button" accessibilityLabel="Close" style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.panel, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="close" size={22} color={colors.text} />
+            </Pressable>
+          </View>
+          <FlatList
+            data={soundList || []}
+            keyExtractor={(s) => s.id}
+            style={{ marginTop: 12 }}
+            ListEmptyComponent={<Text style={{ color: colors.mute, marginTop: 24, textAlign: 'center' }}>{soundList === null ? 'Loading...' : 'No sounds found. Videos without a pick keep their original sound.'}</Text>}
+            renderItem={({ item }) => (
+              <Pressable
+                onPress={() => { setSound(item); setSoundSheet(false); success(); }}
+                accessibilityRole="button"
+                accessibilityLabel={'Use sound ' + item.title}
+                style={{ paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.line, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Ionicons name="musical-notes" size={20} color={colors.gold} />
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={{ color: colors.text, fontWeight: '700', fontSize: 15 }}>{item.title}</Text>
+                  {!!item.ownerHandle && <Text style={{ color: colors.mute, fontSize: 12.5 }}>@{item.ownerHandle}</Text>}
+                </View>
+                {sound?.id === item.id && <Ionicons name="checkmark" size={20} color={colors.teal} />}
+              </Pressable>
+            )}
+          />
+          <Pressable
+            onPress={() => { setSound(null); setSoundSheet(false); }}
+            accessibilityRole="button"
+            accessibilityLabel="No sound"
+            style={{ paddingVertical: 16, alignItems: 'center' }}>
+            <Text style={{ color: colors.mute, fontWeight: '700' }}>No sound (original audio only)</Text>
+          </Pressable>
+        </View>
+      </Modal>
+
+      {(drafts.length > 0) && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 10, flexWrap: 'wrap' }}>
+          <Text style={{ color: colors.teal, fontSize: 14, fontWeight: '700', flex: 1 }} numberOfLines={1}>
+            {hasVideo ? 'Video' : photoDrafts.length > 1 ? photoDrafts.length + ' photos' : 'Photo'} attached
+          </Text>
+          <GradientButton label="Remove all" variant="ghost" size="sm" onPress={() => { setDrafts([]); setPage(0); }} />
         </View>
       )}
     </Page>
