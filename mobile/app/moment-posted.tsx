@@ -42,8 +42,7 @@ export default function MomentPostedScreen() {
             label={'View Moment'}
             onPress={() => {
               impact('medium');
-              if (p.id) router.replace('/moments/' + p.id);
-              else router.back();
+              router.replace('/feed' as any);
             }}
             fullWidth
           />
