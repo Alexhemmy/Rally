@@ -20,7 +20,7 @@ export default function MomentLive() {
         <Text style={{ color: colors.mute, fontSize: 15, lineHeight: 22, textAlign: 'center', marginTop: 8 }}>Fans who follow you will see it first. It can also appear in For you.</Text>
         <LinearGradient colors={artFor(id)} style={{ width: 120, height: 200, borderRadius: 16, marginTop: 26 }} />
       </View>
-      <Footer label="View Moment" onPress={() => id ? router.replace('/moments/' + id as any) : router.replace('/home' as any)} link="Post another" onLink={() => router.replace('/record' as any)} />
+      <Footer label="View Moment" onPress={() => router.replace('/feed' as any)} link="Post another" onLink={() => router.replace('/record' as any)} />
     </Screen>
   );
 }
