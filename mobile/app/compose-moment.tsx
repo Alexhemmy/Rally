@@ -324,26 +324,55 @@ export default function ComposeMomentScreen() {
           )}
         </View>
       )}
-      <View style={{ gap: 10 }}>
-        {!hasVideo && (
-          {photoDrafts.length >= 2 && (
-            <GradientButton label="Make video (slideshow)" variant="ghost" icon="film-outline" onPress={makeVideo} disabled={uploading > 0 || publishing} fullWidth />
-          )}
-          <GradientButton label="Add photos (up to 6)" variant="ghost" icon="images-outline" onPress={pickPhotos} disabled={uploading > 0 || publishing} fullWidth />
-        )}
-        {!hasVideo && (
-          <GradientButton label="Take a photo" variant="ghost" icon="camera-outline" onPress={() => takePhotoOrVideo('photo')} disabled={uploading > 0 || publishing} fullWidth />
-        )}
-        <GradientButton label={hasVideo ? 'Replace video' : 'Take or choose a video'} variant="ghost" icon="videocam-outline" onPress={() => takePhotoOrVideo('video')} disabled={uploading > 0 || publishing} fullWidth />
+<View style={{ gap: 10 }}>
+  {!hasVideo && (
+    <>
+      {photoDrafts.length >= 2 && (
         <GradientButton
-          label={sound ? 'Sound: ' + sound.title : 'Add sound'}
+          label="Make video (slideshow)"
           variant="ghost"
-          icon="musical-notes-outline"
-          onPress={openSoundSheet}
-          disabled={publishing}
+          icon="film-outline"
+          onPress={makeVideo}
+          disabled={uploading > 0 || publishing}
           fullWidth
         />
-      </View>
+      )}
+      <GradientButton
+        label="Add photos (up to 6)"
+        variant="ghost"
+        icon="images-outline"
+        onPress={pickPhotos}
+        disabled={uploading > 0 || publishing}
+        fullWidth
+      />
+      <GradientButton
+        label="Take a photo"
+        variant="ghost"
+        icon="camera-outline"
+        onPress={() => takePhotoOrVideo('photo')}
+        disabled={uploading > 0 || publishing}
+        fullWidth
+      />
+    </>
+  )}
+  <GradientButton
+    label={hasVideo ? 'Replace video' : 'Take or choose a video'}
+    variant="ghost"
+    icon="videocam-outline"
+    onPress={() => takePhotoOrVideo('video')}
+    disabled={uploading > 0 || publishing}
+    fullWidth
+  />
+  <GradientButton
+    label={sound ? 'Sound: ' + sound.title : 'Add sound'}
+    variant="ghost"
+    icon="musical-notes-outline"
+    onPress={openSoundSheet}
+    disabled={publishing}
+    fullWidth
+  />
+</View>
+
 
       <Modal visible={soundSheet} animationType="slide" onRequestClose={() => setSoundSheet(false)}>
         <View style={{ flex: 1, backgroundColor: colors.ink, paddingTop: 60, paddingHorizontal: 16 }}>
