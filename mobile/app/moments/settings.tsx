@@ -8,7 +8,7 @@ import { Page, Group, Row, ToggleRow, HeaderLink, Note } from '@/components/stud
 import { TextField } from '@/components/ui';
 import { AudienceSheet } from '@/components/AudienceSheet';
 import { api, getToken } from '@/lib/api';
-import { trimVideoNative } from '@/lib/videoTrim';
+import { trimVideoNative, applyVideoEffectNative, VIDEO_FILTER_NAMES, VideoFilter } from '@/lib/videoTrim';
 import { getApiUrl } from '@/lib/config';
 
 
@@ -21,6 +21,8 @@ export default function PostSettings() {
   const [busy, setBusy] = useState(false);
   const durS = Math.max(1, Number(dur) || 60);
   const [trimStart, setTrimStart] = useState(0);
+  const [look, setLook] = useState<VideoFilter>('none');
+  const [speed, setSpeed] = useState(1);
   const [trimEnd, setTrimEnd] = useState(durS);
 
   async function post() {
@@ -35,6 +37,12 @@ export default function PostSettings() {
         const trimmed = await trimVideoNative(uri, Math.round(trimStart * 1000), Math.round(trimEnd * 1000));
         if (trimmed) uploadUri = trimmed;
       }
+        const eff = await applyVideoEffectNative(uploadUri, { filter: look, speed: speed !== 1 ? speed : undefined });
+        if (eff) { uploadUri = eff; }
+      } else if (look !== 'none' || speed !== 1) {
+        const eff = await applyVideoEffectNative(uri, { filter: look, speed: speed !== 1 ? speed : undefined });
+        if (eff) uploadUri = eff;
+      }
       const base = await getApiUrl();
       const up = await FileSystem.uploadAsync(`${base}/api/media/upload-video`, uploadUri, { httpMethod: 'POST', uploadType: FileSystem.FileSystemUploadType.MULTIPART, fieldName: 'file', mimeType: 'video/mp4', headers: { Authorization: `Bearer ${getToken()}` } });
       const media = JSON.parse(up.body)?.media;
@@ -48,6 +56,26 @@ export default function PostSettings() {
 
   return (
     <Page title="Post settings" right={<HeaderLink label={busy ? 'Posting' : 'Post'} onPress={post} disabled={busy} />}>
+      {/* Looks + speed (baked with ffmpeg on the dev build) */}
+      <View style={{ marginTop: 8 }}>
+        <Text style={{ color: colors.mute, fontSize: 12, fontWeight: '700', letterSpacing: 0.6 }}>EFFECTS</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 8 }}>
+          {VIDEO_FILTER_NAMES.map((name) => (
+            <Pressable key={name} onPress={() => setLook(name)} accessibilityRole="button" accessibilityState={{ selected: look === name }}
+              style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: look === name ? colors.gold : colors.panel, borderWidth: 1, borderColor: colors.line }}>
+              <Text style={{ color: look === name ? colors.onPrimary : colors.text, fontWeight: '700', fontSize: 12.5, textTransform: 'capitalize' }}>{name}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+          {[['Slow-mo', 0.5], ['Normal', 1], ['Fast', 1.5], ['2x', 2]].map(([label, val]) => (
+            <Pressable key={String(label)} onPress={() => setSpeed(val as number)} accessibilityRole="button" accessibilityState={{ selected: speed === val }}
+              style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: speed === val ? colors.teal : colors.panel, borderWidth: 1, borderColor: colors.line }}>
+              <Text style={{ color: speed === val ? colors.onTeal : colors.text, fontWeight: '700', fontSize: 12.5 }}>{String(label)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
       {/* Trim: pick the part of the clip that posts */}
       <View style={{ marginTop: 8 }}>
         <Text style={{ color: colors.mute, fontSize: 12, fontWeight: '700', letterSpacing: 0.6 }}>TRIM</Text>
