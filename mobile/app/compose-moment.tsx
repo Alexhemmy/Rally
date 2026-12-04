@@ -103,7 +103,7 @@ export default function ComposeMomentScreen() {
     click();
     if (!(await ensurePermission(false))) return;
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       quality: 0.7,
       allowsMultipleSelection: true,
       selectionLimit: MAX_PHOTOS,
