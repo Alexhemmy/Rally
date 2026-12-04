@@ -68,7 +68,6 @@ export default function PhotoEditorScreen() {
   }, [image, rotation, crop]);
 
   function transform(x: number, y: number, w: number, h: number, deg: number, fx: boolean) {
-    'worklet';
     return [
       { translateX: x + w / 2, translateY: y + h / 2 },
       { rotate: (deg * Math.PI) / 180 },
@@ -82,35 +81,25 @@ export default function PhotoEditorScreen() {
     impact('medium');
     try {
       let outUri = uri;
-      const needsManip = rotation !== 0 || flipX;
-      if (needsManip) {
-        const actions: ImageManipulator.Action[] = [];
-        if (rotation !== 0) actions.push({ rotate: rotation });
-        if (flipX) actions.push({ flip: ImageManipulator.FlipMode.Horizontal });
-        const ctx = ImageManipulator.ImageManipulator.manipulate(uri);
-        let m = ctx;
+      // Rotate / flip via ImageManipulator.
+      if (rotation !== 0 || flipX) {
+        let m = ImageManipulator.ImageManipulator.manipulate(uri);
         if (rotation !== 0) m = m.rotate(rotation);
         if (flipX) m = m.flip(ImageManipulator.FlipMode.Horizontal);
         const rendered = await m.renderAsync();
-        const shaped = await rendered.save({ compress: 0.9 });
-        outUri = shaped.uri;
+        const saved = await rendered.save({ compress: 0.9 });
+        outUri = saved.uri;
       }
-
       // Bake the color filter through a Skia snapshot.
       if (preset !== 0) {
-        const img = await (async () => {
-          const { makeImageFromView } = await import('@shopify/react-native-skia');
-          return null;
-        })();
-        void img;
         const snapshot = await canvasRef.current?.makeImageSnapshotAsync?.();
         if (!snapshot) throw new Error('Could not render the filter');
         const bytes = snapshot.encodeToBytes();
+        const b64 = Skia.Data.fromBytes(bytes).toBase64();
         const path = FileSystem.cacheDirectory + 'edited-' + Date.now() + '.png';
-        await FileSystem.writeAsStringAsync(path, Skia.Data.fromBytes(bytes).toBase64(), { encoding: FileSystem.EncodingType.Base64 });
+        await FileSystem.writeAsStringAsync(path, b64, { encoding: FileSystem.EncodingType.Base64 });
         outUri = path;
       }
-
       pushPhotoEdits([{ uri: outUri, index: Number(index) || 0 }]);
       impact('success');
       router.back();
