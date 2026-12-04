@@ -13,9 +13,11 @@ export type MomentView = {
   tag?: string | null;
   createdAt?: string | null;
   mediaUrl?: string | null;
+  mediaUrls?: string[] | null;
   durationSec?: number | null;
   videoUrl?: string | null;
   soundId?: string | null;
+  videoMuted?: boolean;
   soundTitle?: string | null;
   mediaCount: number;
   comments: number;
@@ -59,9 +61,11 @@ export function normalizeMoment(m: any): MomentView {
     createdAt: m?.createdAt ?? null,
     // Thumbnail for the feed: only real images, never the video file itself.
     mediaUrl: first?.thumbnailUrl ?? m?.thumbnailUrl ?? (kind !== 'video' ? first?.url ?? m?.imageUrl ?? m?.mediaUrl ?? null : null),
+    mediaUrls: (media.length > 1 ? media.map((x: any) => x?.url).filter(Boolean) : null) as string[] | null,
     durationSec: first?.durationSec ?? m?.durationSec ?? null,
     videoUrl,
-    soundId: m?.sound?.id ?? null,
+    soundId: m?.sound?.id ?? m?.soundId ?? null,
+    videoMuted: !!m?.videoMuted,
     soundTitle: m?.sound?.title ?? null,
     mediaCount: Math.max(media.length, first || m?.imageUrl ? 1 : 0),
     comments: m?.commentCount ?? m?._count?.comments ?? 0,
