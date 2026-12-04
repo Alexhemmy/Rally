@@ -4,8 +4,8 @@
  * Publishes through POST /api/moments with a media array.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Alert, FlatList, Modal, Pressable, Text, View, Image as RNImage } from 'react-native';
+import { useFocusEffect, Stack, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,14 +14,12 @@ import { GradientButton } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
 import { useHaptics } from '@/hooks/useHaptics';
 import { useSounds } from '@/hooks/useSounds';
-import { Stack, useRouter } from 'expo-router';
 import { SoundTextInput } from '@/components/SoundTextInput';
 import { api, getToken } from '@/lib/api';
 import { getApiUrl } from '@/lib/config';
 import { takePhotoEdits } from '@/lib/photoEditBus';
 import { encodeSlideshowNative } from '@/lib/videoTrim';
 
-const MAX_BASE64 = 12 * 1024 * 1024;
 const MAX_PHOTOS = 6;
 type Draft = { url: string; kind: 'image' | 'video' };
 type SoundRow = { id: string; title: string; ownerHandle?: string | null };
@@ -80,17 +78,6 @@ export default function ComposeMomentScreen() {
     return true;
   }
 
-  async function uploadOne(mimeType: string, base64: string): Promise<string> {
-    const up = await api<{ media: { url: string; absoluteUrl?: string } }>('/api/media/upload', {
-      method: 'POST',
-      body: JSON.stringify({ mimeType, base64 }),
-    });
-    const base = await getApiUrl();
-    const url = up.media && (up.media.absoluteUrl || base + up.media.url);
-    if (!url) throw new Error('Upload failed');
-    return url;
-  }
-
   /** Multipart upload: works for photos and videos, single or multi-select
    * (Android does not return base64 for multi-select). */
   async function uploadMultipart(localUri: string, mimeType: string): Promise<string> {
@@ -140,22 +127,29 @@ export default function ComposeMomentScreen() {
       impact('error');
       Alert.alert('Media upload', e.message || 'Upload failed. Please try again.');
     } finally {
-      setU      } else {
+      setUploading(0);
+    }
+  }
+
+  async function takePhotoOrVideo(kind: 'photo' | 'video') {
+    impact('medium');
+    click();
+    if (!(await ensurePermission(true))) return;
+    const res = await ImagePicker.launchCameraAsync({
+      mediaTypes: kind === 'video' ? ImagePicker.MediaTypeOptions.Videos : ImagePicker.MediaTypeOptions.Images,
+      quality: 0.7,
+      videoMaxDuration: 180,
+    });
+    if (res.canceled || !res.assets?.[0]) return;
+    const a = res.assets[0];
+    setUploading(1);
+    try {
+      if (kind === 'photo') {
+        if (!a.uri) throw new Error('Could not read the photo.');
+        const url = await uploadMultipart(a.uri, a.mimeType || 'image/jpeg');
+        setDrafts((d) => [...d, { url, kind: 'image' }].slice(0, MAX_PHOTOS));
+      } else {
         const url = await uploadMultipart(a.uri, a.mimeType || 'video/mp4');
-        setDrafts((d) => [{ url, kind: 'video' }, ...d.filter((x) => x.kind === 'image')]);
-      }|| '';
-        const form = new FormData();
-        // @ts-ignore React Native FormData file part
-        form.append('file', { uri: a.uri, name: 'moment.mp4', type: a.mimeType || 'video/mp4' });
-        const r = await fetch(base + '/api/media/upload-video', {
-          method: 'POST',
-          headers: token ? { Authorization: 'Bearer ' + token } : undefined,
-          body: form,
-        });
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error((data as any)?.error?.message || 'Video upload failed');
-        const url = (data as any)?.media?.absoluteUrl || (data as any)?.media?.url;
-        if (!url) throw new Error('Video upload failed');
         setDrafts((d) => [{ url, kind: 'video' }, ...d.filter((x) => x.kind === 'image')]);
       }
       success();
@@ -327,55 +321,26 @@ export default function ComposeMomentScreen() {
           )}
         </View>
       )}
-<View style={{ gap: 10 }}>
-  {!hasVideo && (
-    <>
-      {photoDrafts.length >= 2 && (
+      <View style={{ gap: 10 }}>
+        {!hasVideo && photoDrafts.length >= 2 && (
+          <GradientButton label="Make video (slideshow)" variant="ghost" icon="film-outline" onPress={makeVideo} disabled={uploading > 0 || publishing} fullWidth />
+        )}
+        {!hasVideo && (
+          <GradientButton label="Add photos (up to 6)" variant="ghost" icon="images-outline" onPress={pickPhotos} disabled={uploading > 0 || publishing} fullWidth />
+        )}
+        {!hasVideo && (
+          <GradientButton label="Take a photo" variant="ghost" icon="camera-outline" onPress={() => takePhotoOrVideo('photo')} disabled={uploading > 0 || publishing} fullWidth />
+        )}
+        <GradientButton label={hasVideo ? 'Replace video' : 'Take or choose a video'} variant="ghost" icon="videocam-outline" onPress={() => takePhotoOrVideo('video')} disabled={uploading > 0 || publishing} fullWidth />
         <GradientButton
-          label="Make video (slideshow)"
+          label={sound ? 'Sound: ' + sound.title : 'Add sound'}
           variant="ghost"
-          icon="film-outline"
-          onPress={makeVideo}
-          disabled={uploading > 0 || publishing}
+          icon="musical-notes-outline"
+          onPress={openSoundSheet}
+          disabled={publishing}
           fullWidth
         />
-      )}
-      <GradientButton
-        label="Add photos (up to 6)"
-        variant="ghost"
-        icon="images-outline"
-        onPress={pickPhotos}
-        disabled={uploading > 0 || publishing}
-        fullWidth
-      />
-      <GradientButton
-        label="Take a photo"
-        variant="ghost"
-        icon="camera-outline"
-        onPress={() => takePhotoOrVideo('photo')}
-        disabled={uploading > 0 || publishing}
-        fullWidth
-      />
-    </>
-  )}
-  <GradientButton
-    label={hasVideo ? 'Replace video' : 'Take or choose a video'}
-    variant="ghost"
-    icon="videocam-outline"
-    onPress={() => takePhotoOrVideo('video')}
-    disabled={uploading > 0 || publishing}
-    fullWidth
-  />
-  <GradientButton
-    label={sound ? 'Sound: ' + sound.title : 'Add sound'}
-    variant="ghost"
-    icon="musical-notes-outline"
-    onPress={openSoundSheet}
-    disabled={publishing}
-    fullWidth
-  />
-</View>
-
+      </View>
 
       <Modal visible={soundSheet} animationType="slide" onRequestClose={() => setSoundSheet(false)}>
         <View style={{ flex: 1, backgroundColor: colors.ink, paddingTop: 60, paddingHorizontal: 16 }}>
