@@ -4,6 +4,7 @@
  * Publishes through POST /api/moments with a media array.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Alert, FlatList, Modal, Pressable, Text, View, Image as RNImage } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import * as ImagePicker from 'expo-image-picker';
@@ -17,6 +18,7 @@ import { Stack, useRouter } from 'expo-router';
 import { SoundTextInput } from '@/components/SoundTextInput';
 import { api, getToken } from '@/lib/api';
 import { getApiUrl } from '@/lib/config';
+import { takePhotoEdits } from '@/lib/photoEditBus';
 
 const MAX_BASE64 = 12 * 1024 * 1024;
 const MAX_PHOTOS = 6;
@@ -51,6 +53,18 @@ export default function ComposeMomentScreen() {
     p.play();
   });
   useEffect(() => { videoPlayer.muted = videoMuted; }, [videoMuted, videoPlayer]);
+
+  // Receive edited photos from the photo editor screen.
+  useFocusEffect(useCallback(() => {
+    const edits = takePhotoEdits();
+    if (edits.length > 0) {
+      setDrafts((d) => {
+        const next = [...d];
+        for (const e of edits) { if (next[e.index]) next[e.index] = { ...next[e.index], url: e.uri }; }
+        return next;
+      });
+    }
+  }, []));
 
   async function ensurePermission(camera: boolean): Promise<boolean> {
     const res = camera
@@ -268,6 +282,16 @@ export default function ComposeMomentScreen() {
               <RNImage source={{ uri: item.url }} style={{ width: 300, height: 380, borderRadius: 20 }} resizeMode="cover" />
             )}
           />
+          {photoDrafts[page] && (
+            <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 8 }}>
+              <GradientButton label="Edit photo" variant="ghost" size="sm" icon="color-wand-outline"
+                onPress={() => {
+                  const idx = drafts.indexOf(photoDrafts[page]);
+                  if (idx >= 0) router.push({ pathname: '/moments/edit-photo', params: { uri: photoDrafts[page].url, index: String(idx) } } as any);
+                }}
+                disabled={uploading > 0 || publishing} />
+            </View>
+          )}
           {photoDrafts.length > 1 && (
             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 8 }}>
               {photoDrafts.map((d, i) => (
