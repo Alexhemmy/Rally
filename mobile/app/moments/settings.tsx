@@ -1,5 +1,6 @@
 /** Post settings - Rally design (screen 122). Posts through the existing POST /api/moments. */
 import { useState } from 'react';
+import Slider from '@react-native-community/slider';
 import { Alert, Text, View } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -17,6 +18,9 @@ export default function PostSettings() {
   const [who, setWho] = useState('Everyone'); const [replies, setReplies] = useState('Everyone'); const [aud, setAud] = useState(false);
   const [gifts, setGifts] = useState(true); const [comments, setComments] = useState(true); const [translate, setTranslate] = useState(true); const [club, setClub] = useState(false);
   const [busy, setBusy] = useState(false);
+  const durS = Math.max(1, Number(dur) || 60);
+  const [trimStart, setTrimStart] = useState(0);
+  const [trimEnd, setTrimEnd] = useState(durS);
 
   async function post() {
     if (!caption.trim()) { Alert.alert('Caption', 'Add a caption first.'); return; }
@@ -26,14 +30,23 @@ export default function PostSettings() {
       const base = await getApiUrl();
       const up = await FileSystem.uploadAsync(`${base}/api/media/upload-video`, uri, { httpMethod: 'POST', uploadType: FileSystem.FileSystemUploadType.MULTIPART, fieldName: 'file', mimeType: 'video/mp4', headers: { Authorization: `Bearer ${getToken()}` } });
       const media = JSON.parse(up.body)?.media;
+      const trimStartMs = trimStart > 0.3 ? Math.round(trimStart * 1000) : undefined;
+      const trimEndMs = trimEnd < durS - 0.3 ? Math.round(trimEnd * 1000) : undefined;
       const tags = (caption.match(/#\w+/g) || []).map((t) => t.slice(1));
-      const r: any = await api('/api/moments', { method: 'POST', body: JSON.stringify({ title: caption.trim().slice(0, 80), description: caption.trim(), categoryTag: tags[0], mediaUrl: media?.absoluteUrl || media?.url, mediaType: 'video', durationSec: Number(dur) || undefined, audience: club ? 'club' : who.toLowerCase(), replyAudience: replies.toLowerCase(), allowGifts: gifts, allowComments: comments, autoTranslate: translate }) });
+      const r: any = await api('/api/moments', { method: 'POST', body: JSON.stringify({ title: caption.trim().slice(0, 80), description: caption.trim(), categoryTag: tags[0], mediaUrl: media?.absoluteUrl || media?.url, mediaType: 'video', durationSec: Math.max(1, Math.round(trimEnd - trimStart)) || undefined, trimStartMs, trimEndMs, audience: club ? 'club' : who.toLowerCase(), replyAudience: replies.toLowerCase(), allowGifts: gifts, allowComments: comments, autoTranslate: translate }) });
       router.replace({ pathname: '/moments/live', params: { id: r?.moment?.id || r?.id || '' } } as any);
     } catch (e: any) { Alert.alert('Could not post', e.message || 'Try again.'); } finally { setBusy(false); }
   }
 
   return (
     <Page title="Post settings" right={<HeaderLink label={busy ? 'Posting' : 'Post'} onPress={post} disabled={busy} />}>
+      {/* Trim: pick the part of the clip that posts */}
+      <View style={{ marginTop: 8 }}>
+        <Text style={{ color: colors.mute, fontSize: 12, fontWeight: '700', letterSpacing: 0.6 }}>TRIM</Text>
+        <Text style={{ color: colors.text, fontSize: 13, fontWeight: '600' }}>{trimStart.toFixed(1)}s - {trimEnd.toFixed(1)}s</Text>
+        <Slider minimumValue={0} maximumValue={durS} value={trimStart} onSlidingComplete={(v) => setTrimStart(Math.min(v, trimEnd - 0.5))} minimumTrackTintColor={colors.gold} maximumTrackTintColor={colors.line} thumbTintColor={colors.gold} accessibilityLabel="Trim start" />
+        <Slider minimumValue={0} maximumValue={durS} value={trimEnd} onSlidingComplete={(v) => setTrimEnd(Math.max(v, trimStart + 0.5))} minimumTrackTintColor={colors.gold} maximumTrackTintColor={colors.line} thumbTintColor={colors.gold} accessibilityLabel="Trim end" />
+      </View>
       <View style={{ marginTop: 12 }}><TextField value={caption} onChangeText={setCaption} multiline maxLength={300} placeholder="Describe your Moment. Add #tags" style={{ height: 110, paddingTop: 14, textAlignVertical: 'top' }} /></View>
       <Group>
         <Row icon="globe-outline" title="Who can watch" value={club ? 'Fan Club' : who} onPress={() => setAud(true)} />
