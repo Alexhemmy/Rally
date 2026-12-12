@@ -14,7 +14,7 @@ import { Page, HeaderLink, Cap } from '@/components/studio/Kit';
 import { TextField } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
 import { mmss } from '@/lib/moments';
-import { VIDEO_FILTER_NAMES, VideoFilter, mergeClipsNative } from '@/lib/videoTrim';
+import { VIDEO_FILTER_NAMES, VideoFilter, mergeClipsNative, ffmpegAvailable, applyVideoEffectNative } from '@/lib/videoTrim';
 
 const SPEEDS: [number, string][] = [[0.5, 'Slow-mo'], [1, 'Normal'], [1.5, 'Fast'], [2, '2x']];
 const STICKER_COLORS = ['#ffffff', '#000000', '#ffd60a', '#ff375f', '#0a84ff', '#34c759'];
@@ -90,6 +90,8 @@ export default function EditMoment() {
   const [videoSize, setVideoSize] = useState({ w: 1, h: 1 });
   const [merging, setMerging] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const [previewUri, setPreviewUri] = useState<string | null>(null);
+  const [encoding, setEncoding] = useState(false);
   const previewTimer = useRef<any>(null);
   useEffect(() => () => { if (previewTimer.current) clearTimeout(previewTimer.current); }, []);
   const trimRef = useRef({ start: 0, end: durS });
@@ -102,6 +104,18 @@ export default function EditMoment() {
   });
 
   useEffect(() => { player.playbackRate = speed; }, [speed, player]);
+
+  // Play the ffmpeg-filtered copy so the look is visible during playback.
+  const activeSource = previewUri || uri;
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try { await player.replace({ uri: activeSource }); } catch {}
+      if (!alive) return;
+      try { player.currentTime = trimRef.current.start; player.playbackRate = speed; if (playing) player.play(); } catch {}
+    })();
+    return () => { alive = false; };
+  }, [activeSource, player]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Loop playback inside the trim range.
   useEffect(() => {
@@ -146,6 +160,25 @@ export default function EditMoment() {
     })();
     return () => { alive = false; };
   }, [uri, durS]);
+
+  async function selectFilter(name: VideoFilter) {
+    setFilter(name);
+    captureFrame();
+    setShowPreview(true);
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    previewTimer.current = setTimeout(() => setShowPreview(false), 1500);
+    if (name === 'none') { setPreviewUri(null); setEncoding(false); return; }
+    if (!ffmpegAvailable()) return; // Expo Go: keep the still-flash fallback
+    setEncoding(true);
+    try {
+      const out = await applyVideoEffectNative(uri, { filter: name });
+      if (out) setPreviewUri(out);
+    } finally {
+      setEncoding(false);
+      setShowPreview(false);
+      if (previewTimer.current) clearTimeout(previewTimer.current);
+    }
+  }
 
   function addSticker() {
     if (!stickerText.trim()) return;
@@ -240,6 +273,11 @@ export default function EditMoment() {
         <Pressable onPress={() => setPlaying((p) => !p)} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'} style={{ position: 'absolute', left: '50%', top: '50%', marginLeft: -32, marginTop: -32, width: 64, height: 64, alignItems: 'center', justifyContent: 'center' }}>
           {!playing && <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="play" size={30} color="#fff" /></View>}
         </Pressable>
+        {encoding && (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 12, bottom: 52, paddingHorizontal: 12, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>Applying filter...</Text>
+          </View>
+        )}
         <View pointerEvents="none" style={{ position: 'absolute', left: 12, top: 12, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{mmss(pos)} / {mmss(trimEnd)}</Text>
         </View>
@@ -249,7 +287,7 @@ export default function EditMoment() {
       <Cap>Filters</Cap>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }}>
         {VIDEO_FILTER_NAMES.map((name) => (
-          <Pressable key={name} onPress={() => { setFilter(name); captureFrame(); setShowPreview(true); if (previewTimer.current) clearTimeout(previewTimer.current); previewTimer.current = setTimeout(() => setShowPreview(false), 1500); }} accessibilityRole="button" accessibilityState={{ selected: filter === name }} style={{ alignItems: 'center', width: 62 }}>
+          <Pressable key={name} onPress={() => { selectFilter(name); }} accessibilityRole="button" accessibilityState={{ selected: filter === name }} style={{ alignItems: 'center', width: 62 }}>
             <View style={{ borderRadius: 12, borderWidth: 2, borderColor: filter === name ? colors.gold : 'transparent', overflow: 'hidden' }}>
               <FilterThumb uri={frame} name={name} size={54} />
             </View>
@@ -351,7 +389,7 @@ export default function EditMoment() {
       {/* Caption */}
       <Cap>Caption</Cap>
       <TextField label="Text on video (optional)" value={overlay} onChangeText={setOverlay} maxLength={80} placeholder="The choir found a harmony I did not write" />
-      <Text style={{ color: colors.mute, fontSize: 12, marginTop: 6 }}>The video loops inside your trim range so you see exactly what will post. Filters preview on a still of the current frame and are baked in on publish.</Text>
+      <Text style={{ color: colors.mute, fontSize: 12, marginTop: 6 }}>The video loops inside your trim range so you see exactly what will post. Filters play with the video once applied (short encode on the dev build) and are baked in on publish.</Text>
     </Page>
   );
 }
