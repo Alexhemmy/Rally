@@ -1,11 +1,12 @@
 /** Post settings - Rally design (screen 122). Posts through the existing POST /api/moments. */
 import { useState } from 'react';
 import Slider from '@react-native-community/slider';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Page, Group, Row, ToggleRow, HeaderLink, Note } from '@/components/studio/Kit';
 import { TextField } from '@/components/ui';
+import { useTheme } from '@/components/ThemeProvider';
 import { AudienceSheet } from '@/components/AudienceSheet';
 import { api, getToken } from '@/lib/api';
 import { trimVideoNative, applyVideoEffectNative, VIDEO_FILTER_NAMES, VideoFilter } from '@/lib/videoTrim';
@@ -13,6 +14,7 @@ import { getApiUrl } from '@/lib/config';
 
 
 export default function PostSettings() {
+  const { colors } = useTheme();
   const router = useRouter();
   const { uri, dur, overlay } = useLocalSearchParams<{ uri: string; dur?: string; overlay?: string }>();
   const [caption, setCaption] = useState(overlay || '');
