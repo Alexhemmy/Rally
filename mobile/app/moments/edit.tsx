@@ -1,27 +1,41 @@
-/** Advanced video editor - live preview of trim, speed, filters, text
- * stickers, rotate/flip and cover frame. Everything selected here is passed
- * to Post settings and baked into the video on publish (dev build with
- * ffmpeg). */
+/** Edit video - fullscreen TikTok-style editor.
+ * Full-bleed video, right tool rail, bottom contextual panels.
+ * Trim loops during preview, filters play live (ffmpeg preview file on the
+ * dev build), stickers drag on the video, cover frame and rotate/flip.
+ * Everything is passed to Post settings and baked in on publish. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Image as RNImage, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
+import {
+  Alert,
+  Dimensions,
+  Image as RNImage,
+  KeyboardAvoidingView,
+  PanResponder,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import Slider from '@react-native-community/slider';
 import * as VideoThumbnails from 'expo-video-thumbnails';
 import { Canvas, ColorMatrix, Image as SkiaImage, useImage } from '@shopify/react-native-skia';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Page, HeaderLink, Cap } from '@/components/studio/Kit';
-import { TextField } from '@/components/ui';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { useTheme } from '@/components/ThemeProvider';
 import { mmss } from '@/lib/moments';
 import { VIDEO_FILTER_NAMES, VideoFilter, mergeClipsNative, ffmpegAvailable, applyVideoEffectNative } from '@/lib/videoTrim';
 
-const SPEEDS: [number, string][] = [[0.5, 'Slow-mo'], [1, 'Normal'], [1.5, 'Fast'], [2, '2x']];
+const SPEEDS: [number, string][] = [[0.5, '0.5x'], [1, '1x'], [1.5, '1.5x'], [2, '2x']];
 const STICKER_COLORS = ['#ffffff', '#000000', '#ffd60a', '#ff375f', '#0a84ff', '#34c759'];
 const STICKER_SIZES: [number, string][] = [[28, 'S'], [40, 'M'], [56, 'L']];
 type Sticker = { id: string; text: string; x: number; y: number; color: string; size: number };
+type Tool = 'filters' | 'text' | 'speed' | 'trim' | 'cover' | null;
 
-// Skia ColorMatrix approximations of the ffmpeg presets (preview only).
+// Skia ColorMatrix approximations of the ffmpeg presets (chip previews).
 function satMatrix(s: number): number[] {
   const a = 0.213, b = 0.715, c = 0.072;
   return [a + (1 - a) * s, b - b * s, c - c * s, 0, 0, a - a * s, b + (1 - b) * s, c - c * s, 0, 0, a - a * s, b - b * s, c + (1 - c) * s, 0, 0, 0, 0, 0, 1, 0];
@@ -29,7 +43,6 @@ function satMatrix(s: number): number[] {
 function mul(bright: number, contrast: number, sat: number, rBias = 0, bBias = 0): number[] {
   const t = (1 - contrast) / 2;
   const m = satMatrix(sat);
-  // scale rgb rows by contrast, offset by brightness/contrast and channel bias
   for (let i = 0; i < 3; i++) {
     for (let j = 0; j < 5; j++) m[i * 5 + j] = m[i * 5 + j] * contrast + (j === 4 ? bright + t * (1 - contrast) + 0 : 0);
   }
@@ -49,28 +62,28 @@ const FILTER_MATRICES: Record<VideoFilter, number[] | null> = {
   punch: mul(0, 1.2, 1.5),
 };
 
-function FilterThumb({ uri, name, size, h, full }: { uri: string | null; name: VideoFilter; size: number; h?: number; full?: boolean }) {
+function FilterChip({ uri, name, size }: { uri: string | null; name: VideoFilter; size: number }) {
   const img = useImage(uri || '');
   const m = FILTER_MATRICES[name];
-  const style = full ? { flex: 1 } : { width: size, height: size, borderRadius: 10, overflow: 'hidden' as const };
-  if (!img) return <View style={full ? { flex: 1 } : { width: size, height: size, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.12)' }} />;
+  if (!img) return <View style={{ width: size, height: size, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.12)' }} />;
   return (
-    <Canvas style={style}>
-      {full
-        ? <SkiaImage image={img} fit="cover" width={size} height={h || 380} />
-        : <SkiaImage image={img} fit="cover" width={size} height={size} />}
+    <Canvas style={{ width: size, height: size, borderRadius: 10, overflow: 'hidden' }}>
+      <SkiaImage image={img} fit="cover" width={size} height={size}>
         {m ? <ColorMatrix matrix={m} /> : null}
       </SkiaImage>
     </Canvas>
   );
 }
 
+const SCREEN_W = Dimensions.get('window').width;
+const SCREEN_H = Dimensions.get('window').height;
+
 export default function EditMoment() {
   const { colors } = useTheme();
   const router = useRouter();
   const { uri, dur } = useLocalSearchParams<{ uri: string; dur?: string }>();
   const durS = Math.max(1, Number(dur) || 60);
-  const [overlay, setOverlay] = useState('');
+  const [tool, setTool] = useState<Tool>(null);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [trimStart, setTrimStart] = useState(0);
@@ -78,6 +91,8 @@ export default function EditMoment() {
   const [pos, setPos] = useState(0);
   const [filter, setFilter] = useState<VideoFilter>('none');
   const [frame, setFrame] = useState<string | null>(null);
+  const [previewUri, setPreviewUri] = useState<string | null>(null);
+  const [encoding, setEncoding] = useState(false);
   const [stickers, setStickers] = useState<Sticker[]>([]);
   const [stickerText, setStickerText] = useState('');
   const [stickerColor, setStickerColor] = useState(STICKER_COLORS[0]);
@@ -87,13 +102,9 @@ export default function EditMoment() {
   const [flipH, setFlipH] = useState(false);
   const [coverMs, setCoverMs] = useState<number | null>(null);
   const [covers, setCovers] = useState<string[]>([]);
-  const [videoSize, setVideoSize] = useState({ w: 1, h: 1 });
+  const [videoSize, setVideoSize] = useState({ w: SCREEN_W, h: SCREEN_H });
   const [merging, setMerging] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
-  const [previewUri, setPreviewUri] = useState<string | null>(null);
-  const [encoding, setEncoding] = useState(false);
   const previewTimer = useRef<any>(null);
-  useEffect(() => () => { if (previewTimer.current) clearTimeout(previewTimer.current); }, []);
   const trimRef = useRef({ start: 0, end: durS });
   trimRef.current = { start: trimStart, end: trimEnd };
 
@@ -103,6 +114,7 @@ export default function EditMoment() {
     p.play();
   });
 
+  useEffect(() => () => { if (previewTimer.current) clearTimeout(previewTimer.current); }, []);
   useEffect(() => { player.playbackRate = speed; }, [speed, player]);
 
   // Play the ffmpeg-filtered copy so the look is visible during playback.
@@ -134,7 +146,6 @@ export default function EditMoment() {
   useEffect(() => { if (playing) player.play(); else player.pause(); }, [playing, player]);
   useFocusEffect(useCallback(() => { if (playing) player.play(); return () => player.pause(); }, [player, playing]));
 
-  // Grab a still of the current frame for the filter previews.
   async function captureFrame(): Promise<string | null> {
     try {
       const t = Math.round(Math.max(trimStart, Math.min(pos, trimEnd)) * 1000);
@@ -144,14 +155,14 @@ export default function EditMoment() {
     } catch { return null; }
   }
 
-  // Cover frame strip: 5 thumbnails across the clip.
+  // Filmstrip: 6 thumbnails across the clip (used for trim + cover).
   useEffect(() => {
     let alive = true;
     (async () => {
       const out: string[] = [];
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 6; i++) {
         try {
-          const t = Math.round((durS * (i + 0.5) / 5) * 1000);
+          const t = Math.round((durS * (i + 0.5) / 6) * 1000);
           const r = await VideoThumbnails.getThumbnailAsync(uri, { time: t, quality: 0.5 });
           out.push(r.uri);
         } catch { out.push(''); }
@@ -164,41 +175,36 @@ export default function EditMoment() {
   async function selectFilter(name: VideoFilter) {
     setFilter(name);
     captureFrame();
-    setShowPreview(true);
-    if (previewTimer.current) clearTimeout(previewTimer.current);
-    previewTimer.current = setTimeout(() => setShowPreview(false), 1500);
     if (name === 'none') { setPreviewUri(null); setEncoding(false); return; }
-    if (!ffmpegAvailable()) return; // Expo Go: keep the still-flash fallback
+    if (!ffmpegAvailable()) return; // Expo Go: filter bakes at publish
     setEncoding(true);
     try {
       const out = await applyVideoEffectNative(uri, { filter: name });
       if (out) setPreviewUri(out);
     } finally {
       setEncoding(false);
-      setShowPreview(false);
       if (previewTimer.current) clearTimeout(previewTimer.current);
     }
   }
 
   function addSticker() {
     if (!stickerText.trim()) return;
-    const s: Sticker = { id: String(Date.now()), text: stickerText.trim(), x: 0.3, y: 0.3, color: stickerColor, size: stickerSize };
+    const s: Sticker = { id: String(Date.now()), text: stickerText.trim(), x: 0.3, y: 0.35, color: stickerColor, size: stickerSize };
     setStickers((p) => [...p, s]);
     setSelSticker(s.id);
     setStickerText('');
   }
 
   function makeDrag(id: string) {
-    const startRef = { x: 0, y: 0, sx: 0, sy: 0 };
+    const startRef = { x: 0, y: 0 };
     return PanResponder.create({
       onStartShouldSetPanResponderCapture: () => { setSelSticker(id); return true; },
       onMoveShouldSetPanResponderCapture: () => true,
       onStartShouldSetPanResponder: () => { setSelSticker(id); return true; },
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (e, g) => {
+      onPanResponderGrant: () => {
         const s = stickers.find((k) => k.id === id);
         if (!s) return;
-        startRef.sx = g.vx; startRef.sy = g.vy;
         startRef.x = s.x; startRef.y = s.y;
       },
       onPanResponderMove: (e, g) => {
@@ -231,7 +237,7 @@ export default function EditMoment() {
     router.push({
       pathname: '/moments/settings',
       params: {
-        uri, dur: String(durS), overlay,
+        uri, dur: String(durS),
         sp: String(speed), ts: String(trimStart), te: String(trimEnd),
         fl: filter,
         ov: JSON.stringify(stickers),
@@ -241,155 +247,202 @@ export default function EditMoment() {
     } as any);
   }
 
-  const pv = mul(0, 1, 1);
-  void pv;
-  const transform = [{ rotate: rotate + 'deg' }, { scaleX: flipH ? -1 : 1 }];
+  const RAIL: { id: string; icon: string; label: string }[] = [
+    { id: 'filters', icon: 'color-wand-outline', label: 'Filters' },
+    { id: 'text', icon: 'text-outline', label: 'Text' },
+    { id: 'speed', icon: 'speedometer-outline', label: 'Speed' },
+    { id: 'trim', icon: 'cut-outline', label: 'Trim' },
+    { id: 'cover', icon: 'image-outline', label: 'Cover' },
+    { id: 'rotate', icon: 'refresh-outline', label: 'Rotate' },
+    { id: 'merge', icon: 'duplicate-outline', label: 'Merge' },
+  ];
+  const pct = (v: number) => Math.min(100, Math.max(0, (v / durS) * 100));
   return (
-    <Page title="Edit video" right={<HeaderLink label="Next" onPress={goNext} />}>
-      <View style={{ height: 380, borderRadius: 20, overflow: 'hidden', backgroundColor: '#000', marginTop: 8 }}
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <StatusBar barStyle="light-content" />
+
+      {/* Full-bleed video */}
+      <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
         onLayout={(e) => setVideoSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-        <View style={{ flex: 1, transform }}>
+        <View style={{ flex: 1, transform: [{ rotate: rotate + 'deg' }, { scaleX: flipH ? -1 : 1 }] }}>
           <VideoView player={player} style={{ flex: 1 }} contentFit="cover" nativeControls={false} />
         </View>
-        {/* Selected filter previewed on a still of the current frame */}
-        {filter !== 'none' && frame && showPreview && (
-          <View pointerEvents="none" style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
-            <FilterThumb uri={frame} name={filter} size={videoSize.w} h={videoSize.h} full />
-          </View>
-        )}
-        {/* Caption overlay (bottom center) */}
-        {!!overlay && (
-          <View pointerEvents="none" style={{ position: 'absolute', left: 12, right: 12, bottom: 14, padding: 10, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.6)' }}>
-            <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>{overlay}</Text>
-          </View>
-        )}
-        {/* Draggable text stickers */}
         {stickers.map((s) => (
           <View key={s.id} {...makeDrag(s.id).panHandlers}
-            style={{ position: 'absolute', left: s.x * videoSize.w, top: s.y * videoSize.h, borderWidth: selSticker === s.id ? 1.5 : 0, borderColor: colors.gold, borderRadius: 6, padding: 3 }}>
-            <Text style={{ color: s.color, fontSize: s.size * (videoSize.w / 360), fontWeight: '800' }}>{s.text}</Text>
+            style={{ position: 'absolute', left: s.x * videoSize.w, top: s.y * videoSize.h, borderWidth: selSticker === s.id ? 1.5 : 0, borderColor: '#ffd60a', borderRadius: 6, padding: 3 }}>
+            <Text style={{ color: s.color, fontSize: Math.round(s.size * (videoSize.w / 360)), fontWeight: '800' }}>{s.text}</Text>
           </View>
         ))}
-        <Pressable onPress={() => setPlaying((p) => !p)} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'} style={{ position: 'absolute', left: '50%', top: '50%', marginLeft: -32, marginTop: -32, width: 64, height: 64, alignItems: 'center', justifyContent: 'center' }}>
-          {!playing && <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="play" size={30} color="#fff" /></View>}
+        <Pressable onPress={() => setPlaying((p) => !p)} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}>
+          {!playing && <View style={{ position: 'absolute', left: SCREEN_W / 2 - 36, top: SCREEN_H / 3, width: 72, height: 72, borderRadius: 36, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="play" size={34} color="#fff" /></View>}
         </Pressable>
-        {encoding && (
-          <View pointerEvents="none" style={{ position: 'absolute', left: 12, bottom: 52, paddingHorizontal: 12, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>Applying filter...</Text>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 14, top: 100, flexDirection: 'row', gap: 8 }}>
+          <View style={{ paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{mmss(Math.max(trimStart, Math.min(pos, trimEnd)))} / {mmss(trimEnd)}</Text>
+          </View>
+          {filter !== 'none' && (
+            <View style={{ paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,214,10,0.85)', alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#000', fontSize: 12, fontWeight: '800', textTransform: 'capitalize' }}>{filter}{encoding ? ' ...' : ''}</Text>
+            </View>
+          )}
+          {merging && (
+            <View style={{ paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>Merging...</Text>
+            </View>
+          )}
+        </View>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 14, right: 14, bottom: 240, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.25)' }}>
+          <View style={{ position: 'absolute', left: pct(trimStart) + '%', width: Math.max(1.5, pct(trimEnd) - pct(trimStart)) + '%', height: 3, borderRadius: 2, backgroundColor: '#ffd60a' }} />
+          <View style={{ position: 'absolute', left: Math.min(99, pct(pos)) + '%', width: 3, height: 3, borderRadius: 2, backgroundColor: '#fff' }} />
+        </View>
+      </View>
+
+      {/* Top bar */}
+      <SafeAreaView style={{ position: 'absolute', top: 0, left: 0, right: 0 }} edges={['top']}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 4 }}>
+          <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back"
+            style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="chevron-back" size={24} color="#fff" />
+          </Pressable>
+          <Text style={{ color: '#fff', fontSize: 16, fontWeight: '800', flex: 1, textAlign: 'center' }}>Edit</Text>
+          <Pressable onPress={goNext} accessibilityRole="button" accessibilityLabel="Next"
+            style={{ paddingHorizontal: 16, height: 40, borderRadius: 20, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: colors.onPrimary, fontWeight: '800', fontSize: 14 }}>Next</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+
+      {/* Right tool rail */}
+      <View style={{ position: 'absolute', right: 6, top: '18%', gap: 14 }}>
+        {RAIL.map((it) => {
+          const isTool = ['filters', 'text', 'speed', 'trim', 'cover'].includes(it.id);
+          const on = isTool && tool === it.id;
+          return (
+            <Pressable key={it.id} accessibilityRole="button" accessibilityLabel={it.label}
+              onPress={() => {
+                if (it.id === 'rotate') { setRotate((r) => (r + 90) % 360); return; }
+                if (it.id === 'merge') { addClip(); return; }
+                setTool((cur) => (cur === it.id ? null : (it.id as Tool)));
+                if (it.id === 'filters' || it.id === 'cover') captureFrame();
+              }}
+              style={{ alignItems: 'center' }}>
+              <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: on ? colors.gold : 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name={it.icon as any} size={22} color={on ? colors.onPrimary : '#fff'} />
+              </View>
+              <Text style={{ color: on ? colors.gold : '#fff', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>{it.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Bottom contextual panel */}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+        {tool && (
+          <View style={{ backgroundColor: 'rgba(10,10,14,0.94)', borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 10, paddingBottom: 18, maxHeight: 300 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, paddingHorizontal: 16 }}>
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14, flex: 1, textTransform: 'uppercase', letterSpacing: 1 }}>{tool}</Text>
+              <Pressable onPress={() => setTool(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close tool">
+                <Ionicons name="close" size={20} color="rgba(255,255,255,0.7)" />
+              </Pressable>
+            </View>
+            {tool === 'filters' && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
+                {VIDEO_FILTER_NAMES.map((name) => (
+                  <Pressable key={name} onPress={() => selectFilter(name)} accessibilityRole="button" accessibilityState={{ selected: filter === name }} style={{ alignItems: 'center', width: 58 }}>
+                    <View style={{ borderRadius: 12, borderWidth: 2, borderColor: filter === name ? colors.gold : 'transparent', overflow: 'hidden' }}>
+                      <FilterChip uri={frame} name={name} size={50} />
+                    </View>
+                    <Text style={{ color: filter === name ? colors.gold : '#fff', fontSize: 10.5, fontWeight: '700', marginTop: 3, textTransform: 'capitalize' }}>{name}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+            {tool === 'speed' && (
+              <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16 }}>
+                {SPEEDS.map(([val, label]) => (
+                  <Pressable key={String(val)} onPress={() => setSpeed(val as number)} accessibilityRole="button" accessibilityState={{ selected: speed === val }}
+                    style={{ flex: 1, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: speed === val ? colors.gold : 'rgba(255,255,255,0.1)' }}>
+                    <Text style={{ color: speed === val ? colors.onPrimary : '#fff', fontWeight: '800', fontSize: 13 }}>{label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {tool === 'trim' && (
+              <View style={{ paddingHorizontal: 16 }}>
+                <View style={{ flexDirection: 'row', gap: 2, marginBottom: 10 }}>
+                  {covers.map((c, i) => (
+                    <RNImage key={i} source={{ uri: c }} style={{ flex: 1, height: 44, borderRadius: 4 }} resizeMode="cover" />
+                  ))}
+                </View>
+                <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '700', marginBottom: 4 }}>{trimStart.toFixed(1)}s - {trimEnd.toFixed(1)}s of {durS.toFixed(1)}s</Text>
+                <Slider minimumValue={0} maximumValue={Math.max(0.5, durS - 0.5)} value={trimStart} onValueChange={(v) => setTrimStart(Math.min(v, trimEnd - 0.5))} minimumTrackTintColor={colors.gold} maximumTrackTintColor="rgba(255,255,255,0.25)" thumbTintColor={colors.gold} accessibilityLabel="Trim start" />
+                <Slider minimumValue={0.5} maximumValue={durS} value={trimEnd} onValueChange={(v) => setTrimEnd(Math.max(v, trimStart + 0.5))} minimumTrackTintColor={colors.gold} maximumTrackTintColor="rgba(255,255,255,0.25)" thumbTintColor={colors.gold} accessibilityLabel="Trim end" />
+              </View>
+            )}
+            {tool === 'cover' && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+                {covers.map((c, i) => {
+                  const t = Math.round((durS * (i + 0.5) / 6) * 1000);
+                  const sel = coverMs != null && Math.abs(coverMs - t) < durS * 50;
+                  return c ? (
+                    <Pressable key={i} onPress={() => setCoverMs(t)} accessibilityRole="button" accessibilityLabel={'Cover frame ' + (i + 1)}
+                      style={{ borderRadius: 10, borderWidth: 2, borderColor: sel ? colors.gold : 'transparent', overflow: 'hidden' }}>
+                      <RNImage source={{ uri: c }} style={{ width: 50, height: 68 }} resizeMode="cover" />
+                    </Pressable>
+                  ) : null;
+                })}
+              </ScrollView>
+            )}
+                        {tool === 'text' && (
+              <View style={{ paddingHorizontal: 16 }}>
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <View style={{ flex: 1, height: 44, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 12, justifyContent: 'center' }}>
+                    <TextInput
+                      value={stickerText}
+                      onChangeText={setStickerText}
+                      placeholder="Sticker text"
+                      placeholderTextColor="rgba(255,255,255,0.5)"
+                      maxLength={40}
+                      style={{ color: '#fff', fontWeight: '700', fontSize: 14, paddingVertical: 12 }}
+                      accessibilityLabel="Sticker text"
+                    />
+                  </View>
+                  <Pressable onPress={addSticker} accessibilityRole="button" accessibilityLabel="Add sticker"
+                    style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="add" size={24} color={colors.onPrimary} />
+                  </Pressable>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'center' }}>
+                  {STICKER_COLORS.map((c) => (
+                    <Pressable key={c} onPress={() => setStickerColor(c)} accessibilityRole="button" accessibilityLabel={'Color ' + c}
+                      style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c, borderWidth: stickerColor === c ? 2.5 : 1, borderColor: stickerColor === c ? colors.gold : 'rgba(255,255,255,0.3)' }} />
+                  ))}
+                  {STICKER_SIZES.map(([v, l]) => (
+                    <Pressable key={l} onPress={() => setStickerSize(v)} accessibilityRole="button" accessibilityState={{ selected: stickerSize === v }}
+                      style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: stickerSize === v ? colors.gold : 'rgba(255,255,255,0.1)' }}>
+                      <Text style={{ color: stickerSize === v ? colors.onPrimary : '#fff', fontWeight: '800', fontSize: 12 }}>{l}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {stickers.length > 0 && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 8 }}>
+                    {stickers.map((s) => (
+                      <Pressable key={s.id} onPress={() => setSelSticker(s.id)} accessibilityRole="button" accessibilityLabel={'Sticker ' + s.text}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: selSticker === s.id ? colors.gold : 'rgba(255,255,255,0.12)' }}>
+                        <Text style={{ color: selSticker === s.id ? colors.onPrimary : '#fff', fontSize: 12, fontWeight: '700' }}>{s.text}</Text>
+                        <Pressable onPress={() => setStickers((p) => p.filter((k) => k.id !== s.id))} accessibilityRole="button" accessibilityLabel="Remove sticker" hitSlop={6}>
+                          <Ionicons name="close" size={14} color={selSticker === s.id ? colors.onPrimary : 'rgba(255,255,255,0.7)'} />
+                        </Pressable>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+              </View>
+            )}
           </View>
         )}
-        <View pointerEvents="none" style={{ position: 'absolute', left: 12, top: 12, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{mmss(pos)} / {mmss(trimEnd)}</Text>
-        </View>
-      </View>
-
-      {/* Filters with real frame previews */}
-      <Cap>Filters</Cap>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }}>
-        {VIDEO_FILTER_NAMES.map((name) => (
-          <Pressable key={name} onPress={() => { selectFilter(name); }} accessibilityRole="button" accessibilityState={{ selected: filter === name }} style={{ alignItems: 'center', width: 62 }}>
-            <View style={{ borderRadius: 12, borderWidth: 2, borderColor: filter === name ? colors.gold : 'transparent', overflow: 'hidden' }}>
-              <FilterThumb uri={frame} name={name} size={54} />
-            </View>
-            <Text style={{ color: filter === name ? colors.gold : colors.mute, fontSize: 11, fontWeight: '700', marginTop: 3, textTransform: 'capitalize' }}>{name}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-
-      {/* Speed */}
-      <Cap>Speed</Cap>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {SPEEDS.map(([val, label]) => (
-          <Pressable key={String(val)} onPress={() => setSpeed(val as number)} accessibilityRole="button" accessibilityState={{ selected: speed === val }}
-            style={{ paddingHorizontal: 14, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: speed === val ? colors.teal : colors.panel, borderWidth: 1, borderColor: colors.line }}>
-            <Text style={{ color: speed === val ? colors.onTeal : colors.text, fontWeight: '700', fontSize: 12.5 }}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
-
-      {/* Trim */}
-      <Cap>Trim</Cap>
-      <Text style={{ color: colors.mute, fontSize: 13, fontWeight: '600' }}>{trimStart.toFixed(1)}s - {trimEnd.toFixed(1)}s of {durS.toFixed(1)}s</Text>
-      <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.panel, marginTop: 8, marginHorizontal: 4 }}>
-        <View style={{ position: 'absolute', left: (trimStart / durS) * 100 + '%', width: Math.max(2, ((trimEnd - trimStart) / durS) * 100) + '%', height: 6, borderRadius: 3, backgroundColor: colors.gold }} />
-        <View style={{ position: 'absolute', left: Math.min(98, (pos / durS) * 100) + '%', width: 3, height: 6, borderRadius: 2, backgroundColor: colors.teal }} />
-      </View>
-      <Slider minimumValue={0} maximumValue={Math.max(0.5, durS - 0.5)} value={trimStart} onValueChange={(v) => setTrimStart(Math.min(v, trimEnd - 0.5))} minimumTrackTintColor={colors.gold} maximumTrackTintColor={colors.line} thumbTintColor={colors.gold} accessibilityLabel="Trim start" />
-      <Slider minimumValue={0.5} maximumValue={durS} value={trimEnd} onValueChange={(v) => setTrimEnd(Math.max(v, trimStart + 0.5))} minimumTrackTintColor={colors.gold} maximumTrackTintColor={colors.line} thumbTintColor={colors.gold} accessibilityLabel="Trim end" />
-
-      {/* Transform */}
-      <Cap>Rotate and flip</Cap>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Pressable onPress={() => setRotate((r) => (r + 270) % 360)} accessibilityRole="button" accessibilityLabel="Rotate left" style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.panel, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line }}>
-          <Ionicons name="refresh" size={20} color={colors.text} style={{ transform: [{ scaleX: -1 }] }} />
-        </Pressable>
-        <Pressable onPress={() => setRotate((r) => (r + 90) % 360)} accessibilityRole="button" accessibilityLabel="Rotate right" style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.panel, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line }}>
-          <Ionicons name="refresh" size={20} color={colors.text} />
-        </Pressable>
-        <Pressable onPress={() => setFlipH((f) => !f)} accessibilityRole="button" accessibilityLabel="Flip horizontally" style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: flipH ? colors.teal : colors.panel, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line }}>
-          <Ionicons name="swap-horizontal" size={20} color={flipH ? colors.onTeal : colors.text} />
-        </Pressable>
-        <Pressable onPress={addClip} disabled={merging} accessibilityRole="button" accessibilityLabel="Merge another clip" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 42, borderRadius: 21, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line }}>
-          <Ionicons name="add-circle-outline" size={20} color={colors.text} />
-          <Text style={{ color: colors.text, fontWeight: '700', fontSize: 12.5 }}>Merge clip</Text>
-        </Pressable>
-      </View>
-
-      {/* Text stickers */}
-      <Cap>Text stickers</Cap>
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-        <View style={{ flex: 1 }}><TextField label="Sticker text" value={stickerText} onChangeText={setStickerText} maxLength={40} placeholder="Add a sticker" /></View>
-        <Pressable onPress={addSticker} accessibilityRole="button" accessibilityLabel="Add sticker" style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name="add" size={24} color={colors.onPrimary} />
-        </Pressable>
-      </View>
-      <View style={{ flexDirection: 'row', gap: 6, marginTop: 8, alignItems: 'center' }}>
-        {STICKER_COLORS.map((c) => (
-          <Pressable key={c} onPress={() => setStickerColor(c)} accessibilityRole="button" accessibilityLabel={'Color ' + c}
-            style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c, borderWidth: stickerColor === c ? 2.5 : 1, borderColor: stickerColor === c ? colors.gold : colors.line }} />
-        ))}
-        {STICKER_SIZES.map(([v, l]) => (
-          <Pressable key={l} onPress={() => setStickerSize(v)} accessibilityRole="button" accessibilityState={{ selected: stickerSize === v }}
-            style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: stickerSize === v ? colors.teal : colors.panel, borderWidth: 1, borderColor: colors.line }}>
-            <Text style={{ color: stickerSize === v ? colors.onTeal : colors.text, fontWeight: '800', fontSize: 12 }}>{l}</Text>
-          </Pressable>
-        ))}
-      </View>
-      {stickers.length > 0 && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-          {stickers.map((s) => (
-            <Pressable key={s.id} onPress={() => setSelSticker(s.id)} accessibilityRole="button" accessibilityLabel={'Sticker ' + s.text}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 30, borderRadius: 15, backgroundColor: selSticker === s.id ? colors.gold : colors.panel, borderWidth: 1, borderColor: colors.line }}>
-              <Text style={{ color: selSticker === s.id ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>{s.text}</Text>
-              <Pressable onPress={() => setStickers((p) => p.filter((k) => k.id !== s.id))} accessibilityRole="button" accessibilityLabel="Remove sticker" hitSlop={6}>
-                <Ionicons name="close" size={14} color={selSticker === s.id ? colors.onPrimary : colors.mute} />
-              </Pressable>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      <Text style={{ color: colors.mute, fontSize: 12, marginTop: 4 }}>Drag stickers on the video to place them.</Text>
-
-      {/* Cover frame */}
-      <Cap>Cover frame</Cap>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
-        {covers.map((c, i) => {
-          const t = Math.round((durS * (i + 0.5) / 5) * 1000);
-          const sel = coverMs != null && Math.abs(coverMs - t) < durS * 50;
-          return c ? (
-            <Pressable key={i} onPress={() => setCoverMs(t)} accessibilityRole="button" accessibilityLabel={'Cover frame ' + (i + 1)}
-              style={{ borderRadius: 10, borderWidth: 2, borderColor: sel ? colors.gold : 'transparent', overflow: 'hidden' }}>
-              <RNImage source={{ uri: c }} style={{ width: 54, height: 72 }} resizeMode="cover" />
-            </Pressable>
-          ) : null;
-        })}
-      </ScrollView>
-      <Text style={{ color: colors.mute, fontSize: 12, marginTop: 2 }}>{coverMs != null ? 'Cover at ' + mmss(coverMs / 1000) : 'No custom cover. The first frame is used.'}</Text>
-
-      {/* Caption */}
-      <Cap>Caption</Cap>
-      <TextField label="Text on video (optional)" value={overlay} onChangeText={setOverlay} maxLength={80} placeholder="The choir found a harmony I did not write" />
-      <Text style={{ color: colors.mute, fontSize: 12, marginTop: 6 }}>The video loops inside your trim range so you see exactly what will post. Filters play with the video once applied (short encode on the dev build) and are baked in on publish.</Text>
-    </Page>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
