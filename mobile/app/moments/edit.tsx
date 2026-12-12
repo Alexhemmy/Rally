@@ -254,6 +254,7 @@ export default function EditMoment() {
     { id: 'trim', icon: 'cut-outline', label: 'Trim' },
     { id: 'cover', icon: 'image-outline', label: 'Cover' },
     { id: 'rotate', icon: 'refresh-outline', label: 'Rotate' },
+    { id: 'flip', icon: 'swap-horizontal-outline', label: 'Flip' },
     { id: 'merge', icon: 'duplicate-outline', label: 'Merge' },
   ];
   const pct = (v: number) => Math.min(100, Math.max(0, (v / durS) * 100));
@@ -322,6 +323,7 @@ export default function EditMoment() {
             <Pressable key={it.id} accessibilityRole="button" accessibilityLabel={it.label}
               onPress={() => {
                 if (it.id === 'rotate') { setRotate((r) => (r + 90) % 360); return; }
+                if (it.id === 'flip') { setFlipH((f) => !f); return; }
                 if (it.id === 'merge') { addClip(); return; }
                 setTool((cur) => (cur === it.id ? null : (it.id as Tool)));
                 if (it.id === 'filters' || it.id === 'cover') captureFrame();
