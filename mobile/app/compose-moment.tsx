@@ -18,7 +18,7 @@ import { SoundTextInput } from '@/components/SoundTextInput';
 import { api, getToken } from '@/lib/api';
 import { getApiUrl } from '@/lib/config';
 import { takePhotoEdits } from '@/lib/photoEditBus';
-import { encodeSlideshowNative } from '@/lib/videoTrim';
+import { encodeSlideshowNative, mergeClipsNative } from '@/lib/videoTrim';
 
 const MAX_PHOTOS = 6;
 type Draft = { url: string; kind: 'image' | 'video' };
@@ -149,8 +149,7 @@ export default function ComposeMomentScreen() {
         const url = await uploadMultipart(a.uri, a.mimeType || 'image/jpeg');
         setDrafts((d) => [...d, { url, kind: 'image' }].slice(0, MAX_PHOTOS));
       } else {
-        const url = await uploadMultipart(a.uri, a.mimeType || 'video/mp4');
-        setDrafts((d) => [{ url, kind: 'video' }, ...d.filter((x) => x.kind === 'image')]);
+        setDrafts((d) => [{ url: a.uri, kind: 'video' }, ...d.filter((x) => x.kind === 'image')]);
       }
       success();
       impact('success');
@@ -161,6 +160,40 @@ export default function ComposeMomentScreen() {
     } finally {
       setUploading(0);
     }
+  }
+
+  async function pickVideos() {
+    impact('medium');
+    click();
+    if (!(await ensurePermission(false))) return;
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['videos'],
+      quality: 0.8,
+      allowsMultipleSelection: true,
+    });
+    if (res.canceled || !res.assets?.length) return;
+    try {
+      let local = res.assets[0].uri;
+      const durS = Math.round((res.assets.reduce((s, a) => s + (a.duration || 0), 0)) / 1000);
+      if (res.assets.length > 1) {
+        setPublishing(true);
+        const merged = await mergeClipsNative(res.assets.map((a) => a.uri));
+        if (!merged) {
+          Alert.alert('Merge clips', 'Merging needs the Rally dev build. Only the first clip was added.');
+        } else {
+          local = merged;
+        }
+      }
+      if (!local) throw new Error('Could not read the video.');
+      setDrafts((d) => [{ url: local, kind: 'video' }, ...d.filter((x) => x.kind === 'image')]);
+      success();
+      impact('success');
+      void durS;
+    } catch (e: any) {
+      errSound();
+      impact('error');
+      Alert.alert('Video', e.message || 'Could not add the video.');
+    } finally { setPublishing(false); }
   }
 
   async function makeVideo() {
@@ -209,14 +242,24 @@ export default function ComposeMomentScreen() {
     setPublishing(true);
     impact('medium');
     try {
+      // Videos stay local while editing; upload the final file now.
+      let videoUrl: string | null = null;
+      if (videoDraft) {
+        if (/^https?:/.test(videoDraft.url)) {
+          videoUrl = videoDraft.url;
+        } else {
+          setUploading(1);
+          videoUrl = await uploadMultipart(videoDraft.url, 'video/mp4');
+        }
+      }
       await api('/api/moments', {
         method: 'POST',
         body: JSON.stringify({
           title: title.trim(),
           description: body.trim() || undefined,
           categoryTag: categoryTag.trim() || undefined,
-          media: drafts.map((d) => ({ url: d.url, type: d.kind === 'video' ? 'video' : 'image' })),
-          mediaUrl: drafts[0].url,
+          media: drafts.map((d) => ({ url: d.kind === 'video' ? (videoUrl || d.url) : d.url, type: d.kind === 'video' ? 'video' : 'image' })),
+          mediaUrl: drafts[0].kind === 'video' ? (videoUrl || drafts[0].url) : drafts[0].url,
           mediaType: drafts[0].kind === 'video' ? 'video' : 'image',
           soundId: sound ? sound.id : undefined,
           videoMuted: drafts.some((d) => d.kind === 'video') ? videoMuted : undefined,
@@ -331,7 +374,8 @@ export default function ComposeMomentScreen() {
         {!hasVideo && (
           <GradientButton label="Take a photo" variant="ghost" icon="camera-outline" onPress={() => takePhotoOrVideo('photo')} disabled={uploading > 0 || publishing} fullWidth />
         )}
-        <GradientButton label={hasVideo ? 'Replace video' : 'Take or choose a video'} variant="ghost" icon="videocam-outline" onPress={() => takePhotoOrVideo('video')} disabled={uploading > 0 || publishing} fullWidth />
+        <GradientButton label={hasVideo ? 'Replace video' : 'Choose videos (merge into one)'} variant="ghost" icon="albums-outline" onPress={pickVideos} disabled={uploading > 0 || publishing} fullWidth />
+        <GradientButton label={hasVideo ? 'Record a new video' : 'Record a video'} variant="ghost" icon="videocam-outline" onPress={() => takePhotoOrVideo('video')} disabled={uploading > 0 || publishing} fullWidth />
         <GradientButton
           label={sound ? 'Sound: ' + sound.title : 'Add sound'}
           variant="ghost"
