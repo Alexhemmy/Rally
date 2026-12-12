@@ -89,6 +89,9 @@ export default function EditMoment() {
   const [covers, setCovers] = useState<string[]>([]);
   const [videoSize, setVideoSize] = useState({ w: 1, h: 1 });
   const [merging, setMerging] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+  const previewTimer = useRef<any>(null);
+  useEffect(() => () => { if (previewTimer.current) clearTimeout(previewTimer.current); }, []);
   const trimRef = useRef({ start: 0, end: durS });
   trimRef.current = { start: trimStart, end: trimEnd };
 
@@ -155,7 +158,10 @@ export default function EditMoment() {
   function makeDrag(id: string) {
     const startRef = { x: 0, y: 0, sx: 0, sy: 0 };
     return PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => { setSelSticker(id); return true; },
+      onMoveShouldSetPanResponderCapture: () => true,
       onStartShouldSetPanResponder: () => { setSelSticker(id); return true; },
+      onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (e, g) => {
         const s = stickers.find((k) => k.id === id);
         if (!s) return;
@@ -213,7 +219,7 @@ export default function EditMoment() {
           <VideoView player={player} style={{ flex: 1 }} contentFit="cover" nativeControls={false} />
         </View>
         {/* Selected filter previewed on a still of the current frame */}
-        {filter !== 'none' && frame && (
+        {filter !== 'none' && frame && showPreview && (
           <View pointerEvents="none" style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
             <FilterThumb uri={frame} name={filter} size={videoSize.w} h={videoSize.h} full />
           </View>
@@ -243,7 +249,7 @@ export default function EditMoment() {
       <Cap>Filters</Cap>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }}>
         {VIDEO_FILTER_NAMES.map((name) => (
-          <Pressable key={name} onPress={() => { setFilter(name); captureFrame(); }} accessibilityRole="button" accessibilityState={{ selected: filter === name }} style={{ alignItems: 'center', width: 62 }}>
+          <Pressable key={name} onPress={() => { setFilter(name); captureFrame(); setShowPreview(true); if (previewTimer.current) clearTimeout(previewTimer.current); previewTimer.current = setTimeout(() => setShowPreview(false), 1500); }} accessibilityRole="button" accessibilityState={{ selected: filter === name }} style={{ alignItems: 'center', width: 62 }}>
             <View style={{ borderRadius: 12, borderWidth: 2, borderColor: filter === name ? colors.gold : 'transparent', overflow: 'hidden' }}>
               <FilterThumb uri={frame} name={name} size={54} />
             </View>
@@ -277,10 +283,10 @@ export default function EditMoment() {
       <Cap>Rotate and flip</Cap>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Pressable onPress={() => setRotate((r) => (r + 270) % 360)} accessibilityRole="button" accessibilityLabel="Rotate left" style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.panel, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line }}>
-          <Ionicons name="rotate-90" size={20} color={colors.text} />
+          <Ionicons name="refresh" size={20} color={colors.text} style={{ transform: [{ scaleX: -1 }] }} />
         </Pressable>
         <Pressable onPress={() => setRotate((r) => (r + 90) % 360)} accessibilityRole="button" accessibilityLabel="Rotate right" style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.panel, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line }}>
-          <Ionicons name="rotate-90" size={20} color={colors.text} />
+          <Ionicons name="refresh" size={20} color={colors.text} />
         </Pressable>
         <Pressable onPress={() => setFlipH((f) => !f)} accessibilityRole="button" accessibilityLabel="Flip horizontally" style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: flipH ? colors.teal : colors.panel, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line }}>
           <Ionicons name="swap-horizontal" size={20} color={flipH ? colors.onTeal : colors.text} />
