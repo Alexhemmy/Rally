@@ -49,13 +49,16 @@ const FILTER_MATRICES: Record<VideoFilter, number[] | null> = {
   punch: mul(0, 1.2, 1.5),
 };
 
-function FilterThumb({ uri, name, size }: { uri: string | null; name: VideoFilter; size: number }) {
+function FilterThumb({ uri, name, size, full }: { uri: string | null; name: VideoFilter; size: number; full?: boolean }) {
   const img = useImage(uri || '');
   const m = FILTER_MATRICES[name];
-  if (!img) return <View style={{ width: size, height: size, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.12)' }} />;
+  const style = full ? { flex: 1 } : { width: size, height: size, borderRadius: 10, overflow: 'hidden' as const };
+  if (!img) return <View style={full ? { flex: 1 } : { width: size, height: size, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.12)' }} />;
   return (
-    <Canvas style={{ width: size, height: size, borderRadius: 10, overflow: 'hidden' }}>
-      <SkiaImage image={img} fit="cover" width={size} height={size}>
+    <Canvas style={style}>
+      {full
+        ? <SkiaImage image={img} fit="cover" style={{ flex: 1 }} />
+        : <SkiaImage image={img} fit="cover" width={size} height={size} />}
         {m ? <ColorMatrix matrix={m} /> : null}
       </SkiaImage>
     </Canvas>
@@ -123,7 +126,6 @@ export default function EditMoment() {
       return r.uri;
     } catch { return null; }
   }
-  useEffect(() => { captureFrame(); }, [filter === 'none']); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cover frame strip: 5 thumbnails across the clip.
   useEffect(() => {
@@ -212,8 +214,8 @@ export default function EditMoment() {
         </View>
         {/* Selected filter previewed on a still of the current frame */}
         {filter !== 'none' && frame && (
-          <View pointerEvents="none" style={{ position: 'absolute', inset: 0 }}>
-            <FilterThumb uri={frame} name={filter} size={999} />
+          <View pointerEvents="none" style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+            <FilterThumb uri={frame} name={filter} size={0} full />
           </View>
         )}
         {/* Caption overlay (bottom center) */}
@@ -241,7 +243,7 @@ export default function EditMoment() {
       <Cap>Filters</Cap>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }}>
         {VIDEO_FILTER_NAMES.map((name) => (
-          <Pressable key={name} onPress={() => setFilter(name)} accessibilityRole="button" accessibilityState={{ selected: filter === name }} style={{ alignItems: 'center', width: 62 }}>
+          <Pressable key={name} onPress={() => { setFilter(name); captureFrame(); }} accessibilityRole="button" accessibilityState={{ selected: filter === name }} style={{ alignItems: 'center', width: 62 }}>
             <View style={{ borderRadius: 12, borderWidth: 2, borderColor: filter === name ? colors.gold : 'transparent', overflow: 'hidden' }}>
               <FilterThumb uri={frame} name={name} size={54} />
             </View>
