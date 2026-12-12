@@ -174,3 +174,126 @@ export async function applyVideoEffectNative(
     return null;
   }
 }
+
+
+/** Merge several local (or remote) video clips into one mp4.
+ * Downloads remote clips to cache first. Returns output URI, or null when
+ * the native ffmpeg surface is unavailable (Expo Go) or encoding failed.
+ */
+export async function mergeClipsNative(
+  uris: string[],
+  opts: { width?: number; height?: number; onProgress?: (pct: number) => void } = {}
+): Promise<string | null> {
+  const exec = findExec();
+  if (!exec || uris.length === 0) return null;
+  const W = opts.width || 720;
+  const H = opts.height || 1280;
+  try {
+    const FS = require('expo-file-system/legacy');
+    const locals: string[] = [];
+    for (let i = 0; i < uris.length; i++) {
+      opts.onProgress?.(Math.round((i / uris.length) * 30));
+      let u = uris[i];
+      if (/^https?:/.test(u)) {
+        const dl = await FS.downloadAsync(u, FS.cacheDirectory + 'merge-' + i + '.mp4');
+        u = dl.uri;
+      }
+      locals.push(u.replace('file://', ''));
+    }
+    let list = '';
+    for (const l of locals) {
+      list += 'file ' + String.fromCharCode(39) + l + String.fromCharCode(39) + '\n';
+    }
+    const listPath = (FS.cacheDirectory + 'merge-list-' + Date.now() + '.txt').replace('file://', '');
+    await FS.writeAsStringAsync('file://' + listPath, list, { encoding: FS.EncodingType.UTF8 });
+    const outPath = (FS.cacheDirectory + 'merged-' + Date.now() + '.mp4').replace('file://', '');
+    opts.onProgress?.(40);
+    const args = [
+      '-y',
+      '-f', 'concat',
+      '-safe', '0',
+      '-i', listPath,
+      '-vf', 'scale=' + W + ':' + H + ':force_original_aspect_ratio=decrease,pad=' + W + ':' + H + ':(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p',
+      '-c:v', 'libx264',
+      '-preset', 'veryfast',
+      '-c:a', 'aac',
+      outPath,
+    ];
+    await exec(args);
+    opts.onProgress?.(100);
+    return 'file://' + outPath;
+  } catch {
+    return null;
+  }
+}
+
+/** Rotate and/or flip a local video. rotate: 0/90/180/270 clockwise degrees.
+ * Returns output URI, or null when unavailable or nothing to do.
+ */
+export async function rotateFlipNative(
+  uri: string,
+  opts: { rotate?: number; flipH?: boolean; flipV?: boolean } = {}
+): Promise<string | null> {
+  const exec = findExec();
+  if (!exec) return null;
+  const parts: string[] = [];
+  const r = (((opts.rotate || 0) % 360) + 360) % 360;
+  if (r === 90) parts.push('transpose=1');
+  else if (r === 180) { parts.push('transpose=1'); parts.push('transpose=1'); }
+  else if (r === 270) parts.push('transpose=2');
+  if (opts.flipH) parts.push('hflip');
+  if (opts.flipV) parts.push('vflip');
+  if (parts.length === 0) return null;
+  try {
+    const FS = require('expo-file-system/legacy');
+    const outPath = (FS.cacheDirectory + 'rotate-' + Date.now() + '.mp4').replace('file://', '');
+    const args = ['-y', '-i', uri.replace('file://', ''), '-vf', parts.join(','), '-c:v', 'libx264', '-preset', 'veryfast', '-c:a', 'copy', outPath];
+    await exec(args);
+    return 'file://' + outPath;
+  } catch {
+    return null;
+  }
+}
+
+/** Draggable text stickers baked onto the video with drawtext.
+ * x/y are normalized (0..1) positions of the top-left corner.
+ * Emoji are not supported by the native text renderer; stick to plain text.
+ */
+export type TextOverlay = { text: string; x: number; y: number; color: string; size: number };
+
+export async function drawTextOverlaysNative(uri: string, overlays: TextOverlay[]): Promise<string | null> {
+  const exec = findExec();
+  if (!exec || overlays.length === 0) return null;
+  const BS = String.fromCharCode(92);
+  function esc(t: string): string {
+    return t
+      .split(BS).join(BS + BS)
+      .split("'").join(BS + "'")
+      .split(':').join(BS + ':')
+      .split(',').join(BS + ',')
+      .split('%').join(BS + '%');
+  }
+  const parts: string[] = [];
+  for (const o of overlays) {
+    if (!o.text.trim()) continue;
+    const hex = '0x' + (o.color || '#ffffff').replace('#', '');
+    parts.push(
+      'drawtext=text=' + esc(o.text.trim()) +
+      ':fontsize=' + Math.round(o.size) +
+      ':fontcolor=' + hex +
+      ':borderw=2:bordercolor=black@0.7' +
+      ':x=' + 'main_w*' + Math.min(0.95, Math.max(0, o.x)).toFixed(3) +
+      ':y=' + 'main_h*' + Math.min(0.95, Math.max(0, o.y)).toFixed(3)
+    );
+  }
+  if (parts.length === 0) return null;
+  try {
+    const FS = require('expo-file-system/legacy');
+    const outPath = (FS.cacheDirectory + 'text-' + Date.now() + '.mp4').replace('file://', '');
+    const args = ['-y', '-i', uri.replace('file://', ''), '-vf', parts.join(','), '-c:v', 'libx264', '-preset', 'veryfast', '-c:a', 'copy', outPath];
+    await exec(args);
+    return 'file://' + outPath;
+  } catch {
+    return null;
+  }
+}
