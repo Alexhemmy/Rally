@@ -16,16 +16,16 @@ import { getApiUrl } from '@/lib/config';
 export default function PostSettings() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { uri, dur, overlay } = useLocalSearchParams<{ uri: string; dur?: string; overlay?: string }>();
+  const { uri, dur, overlay, ts, te, sp } = useLocalSearchParams<{ uri: string; dur?: string; overlay?: string; ts?: string; te?: string; sp?: string }>();
   const [caption, setCaption] = useState(overlay || '');
   const [who, setWho] = useState('Everyone'); const [replies, setReplies] = useState('Everyone'); const [aud, setAud] = useState(false);
   const [gifts, setGifts] = useState(true); const [comments, setComments] = useState(true); const [translate, setTranslate] = useState(true); const [club, setClub] = useState(false);
   const [busy, setBusy] = useState(false);
   const durS = Math.max(1, Number(dur) || 60);
-  const [trimStart, setTrimStart] = useState(0);
+  const [trimStart, setTrimStart] = useState(Number(ts) || 0);
   const [look, setLook] = useState<VideoFilter>('none');
-  const [speed, setSpeed] = useState(1);
-  const [trimEnd, setTrimEnd] = useState(durS);
+  const [speed, setSpeed] = useState(Number(sp) || 1);
+  const [trimEnd, setTrimEnd] = useState(Number(te) || durS);
 
   async function post() {
     if (!caption.trim()) { Alert.alert('Caption', 'Add a caption first.'); return; }
