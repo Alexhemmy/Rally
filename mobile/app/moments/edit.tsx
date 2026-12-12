@@ -49,7 +49,7 @@ const FILTER_MATRICES: Record<VideoFilter, number[] | null> = {
   punch: mul(0, 1.2, 1.5),
 };
 
-function FilterThumb({ uri, name, size, full }: { uri: string | null; name: VideoFilter; size: number; full?: boolean }) {
+function FilterThumb({ uri, name, size, h, full }: { uri: string | null; name: VideoFilter; size: number; h?: number; full?: boolean }) {
   const img = useImage(uri || '');
   const m = FILTER_MATRICES[name];
   const style = full ? { flex: 1 } : { width: size, height: size, borderRadius: 10, overflow: 'hidden' as const };
@@ -57,7 +57,7 @@ function FilterThumb({ uri, name, size, full }: { uri: string | null; name: Vide
   return (
     <Canvas style={style}>
       {full
-        ? <SkiaImage image={img} fit="cover" style={{ flex: 1 }} />
+        ? <SkiaImage image={img} fit="cover" width={size} height={h || 380} />
         : <SkiaImage image={img} fit="cover" width={size} height={size} />}
         {m ? <ColorMatrix matrix={m} /> : null}
       </SkiaImage>
@@ -215,7 +215,7 @@ export default function EditMoment() {
         {/* Selected filter previewed on a still of the current frame */}
         {filter !== 'none' && frame && (
           <View pointerEvents="none" style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
-            <FilterThumb uri={frame} name={filter} size={0} full />
+            <FilterThumb uri={frame} name={filter} size={videoSize.w} h={videoSize.h} full />
           </View>
         )}
         {/* Caption overlay (bottom center) */}
