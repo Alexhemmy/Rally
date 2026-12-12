@@ -9,23 +9,25 @@ import { TextField } from '@/components/ui';
 import { useTheme } from '@/components/ThemeProvider';
 import { AudienceSheet } from '@/components/AudienceSheet';
 import { api, getToken } from '@/lib/api';
-import { trimVideoNative, applyVideoEffectNative, VIDEO_FILTER_NAMES, VideoFilter } from '@/lib/videoTrim';
+import { trimVideoNative, applyVideoEffectNative, rotateFlipNative, drawTextOverlaysNative, TextOverlay, VIDEO_FILTER_NAMES, VideoFilter } from '@/lib/videoTrim';
 import { getApiUrl } from '@/lib/config';
 
 
 export default function PostSettings() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { uri, dur, overlay, ts, te, sp } = useLocalSearchParams<{ uri: string; dur?: string; overlay?: string; ts?: string; te?: string; sp?: string }>();
+  const { uri, dur, overlay, ts, te, sp, fl, ov, rot, fh, cover } = useLocalSearchParams<{ uri: string; dur?: string; overlay?: string; ts?: string; te?: string; sp?: string; fl?: string; ov?: string; rot?: string; fh?: string; cover?: string }>();
   const [caption, setCaption] = useState(overlay || '');
   const [who, setWho] = useState('Everyone'); const [replies, setReplies] = useState('Everyone'); const [aud, setAud] = useState(false);
   const [gifts, setGifts] = useState(true); const [comments, setComments] = useState(true); const [translate, setTranslate] = useState(true); const [club, setClub] = useState(false);
   const [busy, setBusy] = useState(false);
   const durS = Math.max(1, Number(dur) || 60);
   const [trimStart, setTrimStart] = useState(Number(ts) || 0);
-  const [look, setLook] = useState<VideoFilter>('none');
+  const [look, setLook] = useState<VideoFilter>((VIDEO_FILTER_NAMES as string[]).includes(fl || '') ? (fl as VideoFilter) : 'none');
   const [speed, setSpeed] = useState(Number(sp) || 1);
   const [trimEnd, setTrimEnd] = useState(Number(te) || durS);
+  const [stickers] = useState<TextOverlay[]>(() => { try { return ov ? JSON.parse(ov) : []; } catch { return []; } });
+  const coverMs = cover ? Number(cover) : undefined;
 
   async function post() {
     if (!caption.trim()) { Alert.alert('Caption', 'Add a caption first.'); return; }
@@ -35,14 +37,25 @@ export default function PostSettings() {
       // Re-encode the trimmed range with ffmpeg when the dev build has the module;
       // falls back to uploading the full clip (playback still honors the range).
       let uploadUri = uri;
+      // Bake pipeline: trim -> rotate/flip -> filter/speed -> text stickers.
+      // Each step returns null when the native module is missing and the
+      // previous uri is kept (playback still honors the trim range).
       if (trimStart > 0.3 || trimEnd < durS - 0.3) {
         const trimmed = await trimVideoNative(uri, Math.round(trimStart * 1000), Math.round(trimEnd * 1000));
         if (trimmed) uploadUri = trimmed;
+      }
+      const rotv = Number(rot) || 0;
+      if (rotv % 360 !== 0 || fh === '1') {
+        const rf = await rotateFlipNative(uploadUri, { rotate: rotv, flipH: fh === '1' });
+        if (rf) uploadUri = rf;
+      }
+      if (look !== 'none' || speed !== 1) {
         const eff = await applyVideoEffectNative(uploadUri, { filter: look, speed: speed !== 1 ? speed : undefined });
-        if (eff) { uploadUri = eff; }
-      } else if (look !== 'none' || speed !== 1) {
-        const eff = await applyVideoEffectNative(uri, { filter: look, speed: speed !== 1 ? speed : undefined });
         if (eff) uploadUri = eff;
+      }
+      if (stickers.length > 0) {
+        const txt = await drawTextOverlaysNative(uploadUri, stickers);
+        if (txt) uploadUri = txt;
       }
       const base = await getApiUrl();
       const up = await FileSystem.uploadAsync(`${base}/api/media/upload-video`, uploadUri, { httpMethod: 'POST', uploadType: FileSystem.FileSystemUploadType.MULTIPART, fieldName: 'file', mimeType: 'video/mp4', headers: { Authorization: `Bearer ${getToken()}` } });
@@ -50,7 +63,7 @@ export default function PostSettings() {
       const trimStartMs = trimStart > 0.3 ? Math.round(trimStart * 1000) : undefined;
       const trimEndMs = trimEnd < durS - 0.3 ? Math.round(trimEnd * 1000) : undefined;
       const tags = (caption.match(/#\w+/g) || []).map((t) => t.slice(1));
-      const r: any = await api('/api/moments', { method: 'POST', body: JSON.stringify({ title: caption.trim().slice(0, 80), description: caption.trim(), categoryTag: tags[0], mediaUrl: media?.absoluteUrl || media?.url, mediaType: 'video', durationSec: Math.max(1, Math.round(trimEnd - trimStart)) || undefined, trimStartMs, trimEndMs, audience: club ? 'club' : who.toLowerCase(), replyAudience: replies.toLowerCase(), allowGifts: gifts, allowComments: comments, autoTranslate: translate }) });
+      const r: any = await api('/api/moments', { method: 'POST', body: JSON.stringify({ title: caption.trim().slice(0, 80), description: caption.trim(), categoryTag: tags[0], mediaUrl: media?.absoluteUrl || media?.url, mediaType: 'video', durationSec: Math.max(1, Math.round(trimEnd - trimStart)) || undefined, trimStartMs, trimEndMs, coverTimeMs: coverMs, audience: club ? 'club' : who.toLowerCase(), replyAudience: replies.toLowerCase(), allowGifts: gifts, allowComments: comments, autoTranslate: translate }) });
       router.replace({ pathname: '/moments/live', params: { id: r?.moment?.id || r?.id || '' } } as any);
     } catch (e: any) { Alert.alert('Could not post', e.message || 'Try again.'); } finally { setBusy(false); }
   }
