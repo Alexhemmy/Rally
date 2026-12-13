@@ -269,15 +269,15 @@ export default function EditMoment() {
         <View style={{ flex: 1, transform: [{ rotate: rotate + 'deg' }, { scaleX: flipH ? -1 : 1 }] }}>
           <VideoView player={player} style={{ flex: 1 }} contentFit="cover" nativeControls={false} />
         </View>
+        <Pressable onPress={() => setPlaying((p) => !p)} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}>
+          {!playing && <View style={{ position: 'absolute', left: SCREEN_W / 2 - 36, top: SCREEN_H / 3, width: 72, height: 72, borderRadius: 36, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="play" size={34} color="#fff" /></View>}
+        </Pressable>
         {stickers.map((s) => (
           <View key={s.id} {...makeDrag(s.id).panHandlers}
             style={{ position: 'absolute', left: s.x * videoSize.w, top: s.y * videoSize.h, borderWidth: selSticker === s.id ? 1.5 : 0, borderColor: '#ffd60a', borderRadius: 6, padding: 3 }}>
             <Text style={{ color: s.color, fontSize: Math.round(s.size * (videoSize.w / 360)), fontWeight: '800' }}>{s.text}</Text>
           </View>
         ))}
-        <Pressable onPress={() => setPlaying((p) => !p)} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}>
-          {!playing && <View style={{ position: 'absolute', left: SCREEN_W / 2 - 36, top: SCREEN_H / 3, width: 72, height: 72, borderRadius: 36, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="play" size={34} color="#fff" /></View>}
-        </Pressable>
         <View pointerEvents="none" style={{ position: 'absolute', left: 14, top: 100, flexDirection: 'row', gap: 8 }}>
           <View style={{ paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{mmss(Math.max(trimStart, Math.min(pos, trimEnd)))} / {mmss(trimEnd)}</Text>
@@ -401,18 +401,21 @@ export default function EditMoment() {
                 <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                   <View style={{ flex: 1, height: 44, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 12, justifyContent: 'center' }}>
                     <TextInput
-                      value={stickerText}
-                      onChangeText={setStickerText}
-                      placeholder="Sticker text"
+                      value={selSticker ? (stickers.find((k) => k.id === selSticker)?.text || '') : stickerText}
+                      onChangeText={(txt) => {
+                        if (selSticker) setStickers((p) => p.map((k) => (k.id === selSticker ? { ...k, text: txt } : k)));
+                        else setStickerText(txt);
+                      }}
+                      placeholder={selSticker ? "Editing selected sticker" : "Sticker text"}
                       placeholderTextColor="rgba(255,255,255,0.5)"
                       maxLength={40}
                       style={{ color: '#fff', fontWeight: '700', fontSize: 14, paddingVertical: 12 }}
                       accessibilityLabel="Sticker text"
                     />
                   </View>
-                  <Pressable onPress={addSticker} accessibilityRole="button" accessibilityLabel="Add sticker"
+                  <Pressable onPress={() => { if (selSticker) setSelSticker(null); else addSticker(); }} accessibilityRole="button" accessibilityLabel={selSticker ? 'Done editing sticker' : 'Add sticker'}
                     style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' }}>
-                    <Ionicons name="add" size={24} color={colors.onPrimary} />
+                    <Ionicons name={selSticker ? 'checkmark' : 'add'} size={24} color={colors.onPrimary} />
                   </Pressable>
                 </View>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'center' }}>
