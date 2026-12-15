@@ -195,26 +195,35 @@ export default function EditMoment() {
     setStickerText('');
   }
 
-  function makeDrag(id: string) {
+  // Stickers are read through a ref and each sticker gets ONE cached
+  // PanResponder, so re-renders during a drag never tear down the gesture.
+  const stickersRef = useRef<Sticker[]>([]);
+  stickersRef.current = stickers;
+  const dragCache = useRef<any>(new Map());
+  function getDrag(id: string) {
+    let pr = dragCache.current.get(id);
+    if (pr) return pr;
     const startRef = { x: 0, y: 0 };
-    return PanResponder.create({
+    pr = PanResponder.create({
       onStartShouldSetPanResponderCapture: () => { setSelSticker(id); return true; },
       onMoveShouldSetPanResponderCapture: () => true,
       onStartShouldSetPanResponder: () => { setSelSticker(id); return true; },
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
-        const s = stickers.find((k) => k.id === id);
+        const s = stickersRef.current.find((k) => k.id === id);
         if (!s) return;
         startRef.x = s.x; startRef.y = s.y;
       },
       onPanResponderMove: (e, g) => {
-        const s = stickers.find((k) => k.id === id);
-        if (!s || !videoSize.w) return;
+        const s = stickersRef.current.find((k) => k.id === id);
+        if (!s || !videoSize.w || !isFinite(g.dx) || !isFinite(g.dy)) return;
         const nx = Math.min(0.92, Math.max(0, startRef.x + g.dx / videoSize.w));
         const ny = Math.min(0.92, Math.max(0, startRef.y + g.dy / videoSize.h));
         setStickers((p) => p.map((k) => (k.id === id ? { ...k, x: nx, y: ny } : k)));
       },
     });
+    dragCache.current.set(id, pr);
+    return pr;
   }
 
   async function addClip() {
@@ -273,7 +282,7 @@ export default function EditMoment() {
           {!playing && <View style={{ position: 'absolute', left: SCREEN_W / 2 - 36, top: SCREEN_H / 3, width: 72, height: 72, borderRadius: 36, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="play" size={34} color="#fff" /></View>}
         </Pressable>
         {stickers.map((s) => (
-          <View key={s.id} {...makeDrag(s.id).panHandlers}
+          <View key={s.id} {...getDrag(s.id).panHandlers}
             style={{ position: 'absolute', left: s.x * videoSize.w, top: s.y * videoSize.h, borderWidth: selSticker === s.id ? 1.5 : 0, borderColor: '#ffd60a', borderRadius: 6, padding: 3 }}>
             <Text style={{ color: s.color, fontSize: Math.round(s.size * (videoSize.w / 360)), fontWeight: '800' }}>{s.text}</Text>
           </View>
